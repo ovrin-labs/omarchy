@@ -1,0 +1,213 @@
+#!/usr/bin/env bash
+
+# omarchy:summary=Apply the full OVRIN customization layer for a machine profile
+# omarchy:args=[--profile <surface-laptop-4|workstation-rig>] [--skip-nemo] [--skip-plugins] [--skip-hardware] [--dry-run] [--yes]
+
+set -euo pipefail
+
+OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
+PROFILE=""
+SKIP_NEMO=0
+SKIP_PLUGINS=0
+SKIP_HARDWARE=0
+DRY_RUN=0
+ASSUME_YES=0
+
+while (( $# > 0 )); do
+  case "$1" in
+    --profile)
+      PROFILE="${2:?--profile requires a profile name}"
+      shift 2
+      ;;
+    --skip-nemo) SKIP_NEMO=1; shift ;;
+    --skip-plugins) SKIP_PLUGINS=1; shift ;;
+    --skip-hardware) SKIP_HARDWARE=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    --yes|-y) ASSUME_YES=1; shift ;;
+    -h|--help)
+      cat <<'USAGE'
+Usage: ovrin-bootstrap [options]
+
+Applies the complete OVRIN Omarchy 4.6 customization layer idempotently:
+  1. Stages OVRIN Hyprland, terminal, Zed, Starship, Voxtype, Portal, Shell,
+     Menu, and Branding configs into ~/.config (backing up existing files)
+  2. Initializes the 9-folder OVRIN namespace skeleton with Yaru-yellow canon icons
+  3. Applies OVRIN theme (Yaru-blue icons, obsidian/gold palette) & Nemo settings
+  4. Configures Firefox (default browser + Multi-Account Containers policy) and
+     verifies Ladybird secondary browser readiness
+  5. Builds and installs OVRIN patched Nemo 6.6.4 (Preview Pane, Tab rename, MIME types)
+  6. Installs bundled & profile-matched community Quickshell plugins
+  7. On Surface Laptop 4, verifies/installs 95-surface-sam-input.conf for LUKS unlock
+
+Options:
+  --profile <name>  surface-laptop-4 | workstation-rig (auto-detected if omitted)
+  --skip-nemo       Skip compiling patched Nemo (still applies Nemo config & MIME)
+  --skip-plugins    Skip community plugin sync (still installs bundled OVRIN plugins)
+  --skip-hardware   Skip root/system hardware checks (Surface initramfs / Firefox policy)
+  --dry-run         Print actions without modifying files
+  --yes, -y         Non-interactive confirmation
+USAGE
+      exit 0
+      ;;
+    *)
+      echo "ovrin-bootstrap: unknown option: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+detect_profile() {
+  local product=""
+  [[ -r /sys/class/dmi/id/product_name ]] && product=$(< /sys/class/dmi/id/product_name)
+  if [[ $product == "Surface Laptop 4"* ]]; then
+    echo "surface-laptop-4"
+  else
+    echo "workstation-rig"
+  fi
+}
+
+[[ -n $PROFILE ]] || PROFILE="$(detect_profile)"
+PROFILE_FILE="$OMARCHY_PATH/ovrin/profiles/${PROFILE}.conf"
+[[ -f $PROFILE_FILE ]] || { echo "ovrin-bootstrap: unknown profile '$PROFILE' ($PROFILE_FILE not found)" >&2; exit 1; }
+
+# shellcheck disable=SC1090
+source "$PROFILE_FILE"
+
+echo "==> OVRIN Bootstrap :: profile=${OVRIN_PROFILE} (${OVRIN_DESCRIPTION})"
+echo "    OMARCHY_PATH=${OMARCHY_PATH}"
+
+run() {
+  if (( DRY_RUN )); then
+    printf '[dry-run] %s\n' "$*"
+  else
+    "$@"
+  fi
+}
+
+install_config_file() {
+  local src="$1"
+  local dst="$2"
+  [[ -f $src ]] || { echo "[warn] missing template: $src" >&2; return 0; }
+  if (( DRY_RUN )); then
+    printf '[dry-run] install %s -> %s\n' "$src" "$dst"
+    return 0
+  fi
+  mkdir -p "$(dirname "$dst")"
+  if [[ -f $dst ]] && ! cmp -s "$src" "$dst"; then
+    cp -a "$dst" "${dst}.bak.$(date +%Y%m%d-%H%M%S)"
+  fi
+  cp -f "$src" "$dst"
+}
+
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+
+echo "==> 1/7 Staging OVRIN user configs into $CONFIG_HOME"
+config_pairs=(
+  "config/hypr/hyprland.lua:hypr/hyprland.lua"
+  "config/hypr/bindings.lua:hypr/bindings.lua"
+  "config/hypr/looknfeel.lua:hypr/looknfeel.lua"
+  "config/hypr/input.lua:hypr/input.lua"
+  "config/hypr/snap_resize.lua:hypr/snap_resize.lua"
+  "config/alacritty/alacritty.toml:alacritty/alacritty.toml"
+  "config/foot/foot.ini:foot/foot.ini"
+  "config/kitty/kitty.conf:kitty/kitty.conf"
+  "config/zed/settings.json:zed/settings.json"
+  "config/starship.toml:starship.toml"
+  "config/xdg-desktop-portal/hyprland-portals.conf:xdg-desktop-portal/hyprland-portals.conf"
+  "config/omarchy/defaults/dictation:omarchy/defaults/dictation"
+  "config/omarchy/shell.json:omarchy/shell.json"
+  "config/omarchy/extensions/omarchy-menu.jsonc:omarchy/extensions/omarchy-menu.jsonc"
+  "default/voxtype/config.toml:voxtype/config.toml"
+)
+
+for pair in "${config_pairs[@]}"; do
+  src_rel="${pair%%:*}"
+  dst_rel="${pair#*:}"
+  install_config_file "$OMARCHY_PATH/$src_rel" "$CONFIG_HOME/$dst_rel"
+done
+
+# Apply profile-specific Voxtype model string without downloading any model files.
+if (( ! DRY_RUN )) && [[ -n ${OVRIN_VOXTYPE_MODEL:-} && -f $CONFIG_HOME/voxtype/config.toml ]]; then
+  sed -i -E "s|^model = \"[^\"]+\"|model = \"${OVRIN_VOXTYPE_MODEL}\"|" "$CONFIG_HOME/voxtype/config.toml"
+fi
+
+# Branding: OVRIN screensaver art
+install_config_file "$OMARCHY_PATH/logo.txt" "$CONFIG_HOME/omarchy/branding/screensaver.txt"
+
+# Firefox native Wayland environment drop-in
+if (( DRY_RUN )); then
+  echo "[dry-run] write $CONFIG_HOME/environment.d/omarchy-firefox-wayland.conf"
+else
+  mkdir -p "$CONFIG_HOME/environment.d"
+  echo "MOZ_ENABLE_WAYLAND=1" > "$CONFIG_HOME/environment.d/omarchy-firefox-wayland.conf"
+fi
+
+echo "==> 2/7 Initializing OVRIN institutional namespace skeleton"
+if (( ${OVRIN_INIT_NAMESPACE:-1} )); then
+  run "$OMARCHY_PATH/bin/ovrin-namespace-init"
+fi
+
+echo "==> 3/7 Applying OVRIN theme & icon settings"
+if command -v omarchy-theme-set >/dev/null 2>&1; then
+  run omarchy-theme-set "${OVRIN_DEFAULT_THEME:-ovrin}" || true
+fi
+
+echo "==> 4/7 Configuring browser hierarchy (Firefox default -> Ladybird secondary)"
+if (( ! SKIP_HARDWARE )) && [[ -d /usr/lib/firefox ]]; then
+  if (( DRY_RUN )); then
+    echo "[dry-run] install Firefox policies.json -> /usr/lib/firefox/distribution/policies.json"
+  else
+    (
+      source "$OMARCHY_PATH/install/helpers/browser-policy.sh"
+      browser_policy_setup_firefox_distribution /usr/lib/firefox/distribution
+    ) || echo "[warn] Could not install system Firefox policies.json (re-run with sudo privileges)" >&2
+  fi
+fi
+
+if command -v firefox >/dev/null 2>&1 && command -v xdg-settings >/dev/null 2>&1; then
+  run env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser firefox.desktop || true
+fi
+
+if ! command -v ladybird >/dev/null 2>&1 && [[ ! -x $HOME/.local/bin/ladybird ]]; then
+  echo "    [note] Ladybird not found yet; install anytime with: omarchy install browser ladybird"
+fi
+
+echo "==> 5/7 Configuring OVRIN patched Nemo 6.6.4"
+if (( SKIP_NEMO )) || [[ -x $HOME/.local/bin/nemo ]]; then
+  run "$OMARCHY_PATH/bin/ovrin-build-nemo" --config-only
+else
+  run "$OMARCHY_PATH/bin/ovrin-build-nemo" --user-local
+fi
+
+echo "==> 6/7 Syncing Quickshell plugins for profile '${OVRIN_PROFILE}'"
+if (( SKIP_PLUGINS )); then
+  run "$OMARCHY_PATH/bin/ovrin-sync-plugins" --profile "$OVRIN_PROFILE" --bundled-only --yes
+else
+  run "$OMARCHY_PATH/bin/ovrin-sync-plugins" --profile "$OVRIN_PROFILE" --yes
+fi
+
+echo "==> 7/7 Hardware checks"
+if (( ! SKIP_HARDWARE )) && (( ${OVRIN_SURFACE_SAM_INITRAMFS:-0} )); then
+  if [[ -f /etc/mkinitcpio.conf.d/95-surface-sam-input.conf ]]; then
+    echo "    [ok] Surface SAM initramfs drop-in already present (/etc/mkinitcpio.conf.d/95-surface-sam-input.conf)"
+  else
+    echo "    Installing Surface SAM initramfs modules for early LUKS keyboard unlock..."
+    if (( DRY_RUN )); then
+      echo "[dry-run] sudo OMARCHY_PATH=$OMARCHY_PATH bash $OMARCHY_PATH/install/hardware/fix-surface-keyboard.sh"
+      echo "[dry-run] sudo omarchy-boot-rebuild"
+    else
+      sudo env OMARCHY_PATH="$OMARCHY_PATH" PATH="$OMARCHY_PATH/bin:$PATH" bash "$OMARCHY_PATH/install/hardware/fix-surface-keyboard.sh"
+      if command -v omarchy-boot-rebuild >/dev/null 2>&1; then
+        sudo env OMARCHY_PATH="$OMARCHY_PATH" PATH="$OMARCHY_PATH/bin:$PATH" omarchy-boot-rebuild
+      elif command -v limine-mkinitcpio >/dev/null 2>&1; then
+        sudo limine-mkinitcpio
+      elif command -v mkinitcpio >/dev/null 2>&1; then
+        sudo mkinitcpio -P
+      fi
+    fi
+  fi
+fi
+
+echo ""
+echo "OVRIN bootstrap complete for profile '${OVRIN_PROFILE}'."
+echo "Next: reload Hyprland (hyprctl reload) or reboot after omarchy-dev-link to activate every layer."
