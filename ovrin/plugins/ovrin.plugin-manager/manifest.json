@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "ovrin.plugin-manager",
+  "name": "OVRIN Plugin Manager",
+  "version": "2.1.0",
+  "author": "OVRIN Labs",
+  "description": "Manage installed Quickshell plugins and their placement across all 5 Omarchy 4.6 bar sections.",
+  "license": "MIT",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "ManagerWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Plugin Manager",
+    "description": "Manage installed plugins and bar layout",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

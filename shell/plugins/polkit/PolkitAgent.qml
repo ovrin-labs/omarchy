@@ -68,6 +68,9 @@ Item {
 
   readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== ""
 
+  // OVRIN: play a subtle system bell whenever a polkit or drive-unlock prompt opens.
+  onDialogVisibleChanged: if (dialogVisible && !alertSound.running) alertSound.running = true
+
   onSubmittedChanged: if (submitted) hideCancel()
 
   PointerMoveGate {
@@ -341,6 +344,11 @@ Item {
       root.requestSerial++
       root.requesterPending = false
     }
+  }
+
+  Process {
+    id: alertSound
+    command: ["sh", "-c", "[ -r /usr/share/sounds/freedesktop/stereo/bell.oga ] && command -v pw-play >/dev/null 2>&1 && exec pw-play /usr/share/sounds/freedesktop/stereo/bell.oga || exit 0"]
   }
 
   Process {

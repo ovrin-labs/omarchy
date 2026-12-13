@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "ovrin.menu-button",
+  "name": "OVRIN Soliton Launcher",
+  "version": "1.1.0",
+  "author": "OVRIN Labs",
+  "license": "MIT",
+  "description": "Soliton logo bar button. Left click opens Soliton (or Omarchy menu if Soliton is not installed); middle click opens Omarchy menu; right click opens terminal.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Soliton",
+    "description": "Launch or focus Soliton (Super+A) or Omarchy menu",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

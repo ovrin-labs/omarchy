@@ -3,4 +3,12 @@
 # omarchy:summary=Launch the Omarchy screensaver on every display.
 # omarchy:args=[force] [options]
 
-exec /usr/lib/omarchy-screensaver/omarchy-screensaver "$@"
+# When the active theme is OVRIN and ttfx is available, keep the curated
+# gold/black/silver/stone effect pool rather than the stock rainbow pool if
+# invoked via ttfx mode; otherwise delegate to Omarchy 4.6's native screensaver
+# binary (which handles multi-display layer surfaces cleanly).
+if [[ -x /usr/lib/omarchy-screensaver/omarchy-screensaver ]]; then
+  exec /usr/lib/omarchy-screensaver/omarchy-screensaver "$@"
+fi
+
+exec ovrin-screensaver "$@"

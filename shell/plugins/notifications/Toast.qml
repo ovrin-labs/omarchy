@@ -180,7 +180,9 @@ Item {
   // At rest, single-line toasts omit the right-side stamp/close slot so left
   // and right padding stay even, expanding smoothly on hover for the close mark.
   readonly property bool dynamicWidth: !hasBody && allDeeds.length === 0
-  readonly property bool rightSideReserved: !dynamicWidth || hovered || ageText.length > 0
+  // OVRIN: keep the close button slot reserved so toasts never shift width on hover
+  // and the dismiss ✕ stays visible and clickable immediately.
+  readonly property bool rightSideReserved: true
   readonly property real naturalWidth: Math.ceil(
     plate.contentLeftInset + plate.contentRightInset
     + Style.space(12) * 2
@@ -512,8 +514,8 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 implicitWidth: closeMark.implicitWidth + Style.space(6)
                 implicitHeight: closeMark.implicitHeight
-                enabled: card.hovered
-                opacity: card.hovered ? 1 : 0
+                enabled: card.hovered || card.ageText.length === 0
+                opacity: card.hovered ? 1 : (card.ageText.length === 0 ? 0.55 : 0)
                 visible: opacity > 0.01
                 readonly property bool hot: card.pointerOver(shut)
                 Behavior on opacity { NumberAnimation { duration: card.fade; easing.type: Easing.InOutQuad } }

@@ -1,0 +1,210 @@
+#!/usr/bin/env bash
+
+# omarchy:summary=Install and configure the curated OVRIN Quickshell plugin suite
+# omarchy:args=[--profile <surface-laptop-4|workstation-rig>] [--bundled-only] [--yes]
+
+set -euo pipefail
+
+OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
+MANIFEST="$OMARCHY_PATH/ovrin/plugins.json"
+PLUGINS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins"
+SHELL_JSON="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json"
+
+PROFILE="surface-laptop-4"
+BUNDLED_ONLY=0
+ASSUME_YES=0
+
+while (( $# > 0 )); do
+  case "$1" in
+    --profile)
+      PROFILE="${2:?--profile requires a value}"
+      shift 2
+      ;;
+    --bundled-only)
+      BUNDLED_ONLY=1
+      shift
+      ;;
+    --yes|-y)
+      ASSUME_YES=1
+      shift
+      ;;
+    -h|--help)
+      cat <<'USAGE'
+Usage: ovrin-sync-plugins [--profile surface-laptop-4|workstation-rig] [--bundled-only] [--yes]
+
+Installs bundled OVRIN Quickshell plugins (ovrin.menu-button, ovrin.plugin-manager)
+and, unless --bundled-only is given, clones/updates the curated community plugins
+listed in ovrin/plugins.json for the selected machine profile, then updates
+~/.config/omarchy/shell.json with their bar layout and $HOME-resolved settings.
+USAGE
+      exit 0
+      ;;
+    *)
+      echo "ovrin-sync-plugins: unknown option: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+[[ -f $MANIFEST ]] || { echo "ovrin-sync-plugins: missing $MANIFEST" >&2; exit 1; }
+mkdir -p "$PLUGINS_DIR" "$(dirname "$SHELL_JSON")"
+
+if [[ ! -f $SHELL_JSON ]]; then
+  cp "$OMARCHY_PATH/config/omarchy/shell.json" "$SHELL_JSON"
+fi
+
+export OMARCHY_PATH MANIFEST PLUGINS_DIR SHELL_JSON PROFILE BUNDLED_ONLY ASSUME_YES
+
+python3 - <<'PY'
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+omarchy_path = Path(os.environ["OMARCHY_PATH"])
+manifest = json.loads(Path(os.environ["MANIFEST"]).read_text())
+plugins_dir = Path(os.environ["PLUGINS_DIR"])
+shell_json = Path(os.environ["SHELL_JSON"])
+profile = os.environ["PROFILE"]
+bundled_only = os.environ["BUNDLED_ONLY"] == "1"
+home = os.environ["HOME"]
+
+def expand_settings(obj):
+    if isinstance(obj, dict):
+        return {k: expand_settings(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [expand_settings(v) for v in obj]
+    if isinstance(obj, str):
+        return obj.replace("$HOME", home)
+    return obj
+
+installed_ids = set()
+
+# 1. Always install bundled OVRIN plugins
+for item in manifest.get("bundled", []):
+    if profile not in item.get("profiles", []):
+        continue
+    pid = item["id"]
+    src = omarchy_path / item["source"]
+    dst = plugins_dir / pid
+    if not src.is_dir():
+        print(f"[warn] missing bundled plugin source: {src}", file=sys.stderr)
+        continue
+    if dst.exists() or dst.is_symlink():
+        shutil.rmtree(dst) if dst.is_dir() and not dst.is_symlink() else dst.unlink()
+    shutil.copytree(src, dst)
+    print(f"[ok] installed bundled plugin: {pid}")
+    installed_ids.add(pid)
+
+# 2. Optionally install/update community plugins
+if not bundled_only:
+    for item in manifest.get("community", []):
+        if profile not in item.get("profiles", []):
+            continue
+        pid = item["id"]
+        url = item["url"]
+        dst = plugins_dir / pid
+        if (dst / ".git").exists():
+            res = subprocess.run(
+                ["git", "-C", str(dst), "pull", "--ff-only"],
+                env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+                capture_output=True, text=True,
+            )
+            if res.returncode == 0:
+                print(f"[ok] updated community plugin: {pid}")
+                installed_ids.add(pid)
+            else:
+                print(f"[warn] kept existing {pid} (pull failed: {res.stderr.strip()})", file=sys.stderr)
+                installed_ids.add(pid)
+        elif dst.exists():
+            print(f"[ok] kept local plugin: {pid}")
+            installed_ids.add(pid)
+        else:
+            stage = plugins_dir / f".sync-{pid}.tmp"
+            if stage.exists():
+                shutil.rmtree(stage)
+            res = subprocess.run(
+                ["git", "clone", "--depth", "1", "--", url, str(stage)],
+                env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+                capture_output=True, text=True,
+            )
+            if res.returncode != 0:
+                shutil.rmtree(stage, ignore_errors=True)
+                print(f"[warn] failed to clone {pid} from {url}: {res.stderr.strip()}", file=sys.stderr)
+                continue
+            if not (stage / "manifest.json").is_file():
+                shutil.rmtree(stage, ignore_errors=True)
+                print(f"[warn] skipped {pid}: missing manifest.json", file=sys.stderr)
+                continue
+            shutil.move(str(stage), str(dst))
+            print(f"[ok] installed community plugin: {pid}")
+            installed_ids.add(pid)
+
+# 3. Wire installed plugins cleanly into shell.json (4.6.1 schema)
+cfg = json.loads(shell_json.read_text())
+bar = cfg.setdefault("bar", {})
+layout = bar.setdefault("layout", {})
+for sec in ("left", "centerBegin", "center", "centerEnd", "right"):
+    layout.setdefault(sec, [])
+plugins_list = cfg.setdefault("plugins", [])
+
+def entry_id(entry):
+    return entry["id"] if isinstance(entry, dict) else str(entry)
+
+def has_in_layout(pid):
+    return any(entry_id(e) == pid for sec in layout.values() for e in sec)
+
+def replace_in_section(sec_name, old_id, new_entry):
+    sec = layout[sec_name]
+    for i, e in enumerate(sec):
+        if entry_id(e) == old_id:
+            sec[i] = new_entry
+            return True
+    return False
+
+all_items = [i for i in manifest.get("bundled", []) + manifest.get("community", [])
+             if profile in i.get("profiles", []) and i["id"] in installed_ids]
+
+for item in all_items:
+    pid = item["id"]
+    section = item.get("section")
+    settings = expand_settings(item.get("settings", {}))
+    entry = {"id": pid, **settings}
+
+    if section:
+        replaces = item.get("replaces")
+        if has_in_layout(pid):
+            # Update settings in place without duplicating
+            for sec_list in layout.values():
+                for i, e in enumerate(sec_list):
+                    if entry_id(e) == pid:
+                        merged = {**(e if isinstance(e, dict) else {"id": pid}), **settings}
+                        sec_list[i] = merged
+        elif replaces and replace_in_section(section, replaces, entry):
+            pass
+        elif section == "right":
+            # Insert user right-bar widgets ahead of system utility icons (bluetooth/audio/network/monitor/power)
+            right = layout["right"]
+            anchor_idx = next(
+                (i for i, e in enumerate(right) if entry_id(e) in ("omarchy.bluetooth", "omarchy.audio", "omarchy.network")),
+                len(right),
+            )
+            right.insert(anchor_idx, entry)
+        else:
+            layout[section].append(entry)
+
+    if item.get("service"):
+        if not any(entry_id(e) == pid for e in plugins_list):
+            plugins_list.append({"id": pid})
+
+tmp = shell_json.with_suffix(".json.tmp")
+tmp.write_text(json.dumps(cfg, indent=2) + "\n")
+tmp.replace(shell_json)
+print(f"[ok] updated {shell_json} for profile '{profile}' ({len(installed_ids)} plugins synced)")
+PY
+
+if command -v omarchy-shell >/dev/null 2>&1; then
+  omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
+fi

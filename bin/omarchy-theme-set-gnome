@@ -33,5 +33,14 @@ else
   set_if_changed gtk-theme "Adwaita-dark"
 fi
 
-# Every theme uses the Adwaita icons, which GTK brings along.
-set_if_changed icon-theme "Adwaita"
+# Honor a theme's icons.theme (e.g. Yaru-blue for OVRIN) when that icon theme is
+# installed on the system; otherwise fall back to Adwaita.
+icon_theme="Adwaita"
+if [[ -f $THEME_DIR/icons.theme ]]; then
+  requested_icons=$(head -n1 "$THEME_DIR/icons.theme" | tr -d '\r' | xargs)
+  if [[ -n $requested_icons && ( -d "/usr/share/icons/$requested_icons" || -d "${XDG_DATA_HOME:-$HOME/.local/share}/icons/$requested_icons" ) ]]; then
+    icon_theme="$requested_icons"
+  fi
+fi
+
+set_if_changed icon-theme "$icon_theme"

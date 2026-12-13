@@ -9,11 +9,19 @@ set -euo pipefail
 # theme from its config. Only that key is written, so the rest of the file stays
 # the user's, and the write is what makes running Qt apps reload their icons.
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/qtengine/config.json"
+THEME_DIR="$HOME/.local/state/omarchy/current/theme"
 
 [[ -f $CONFIG ]] || exit 0
 
-# The same icons omarchy-theme-set-gnome gives GTK: Adwaita, for every theme.
+# Match omarchy-theme-set-gnome: honor the theme's icons.theme when installed,
+# otherwise fall back to Adwaita.
 icon_theme="Adwaita"
+if [[ -f $THEME_DIR/icons.theme ]]; then
+  requested_icons=$(head -n1 "$THEME_DIR/icons.theme" | tr -d '\r' | xargs)
+  if [[ -n $requested_icons && ( -d "/usr/share/icons/$requested_icons" || -d "${XDG_DATA_HOME:-$HOME/.local/share}/icons/$requested_icons" ) ]]; then
+    icon_theme="$requested_icons"
+  fi
+fi
 
 if [[ $(jq -r '.theme.iconTheme // empty' "$CONFIG") == "$icon_theme" ]]; then
   exit 0

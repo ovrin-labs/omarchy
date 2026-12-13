@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "description": "Curated OVRIN Quickshell plugin suite for Omarchy 4.6+",
+  "bundled": [
+    {
+      "id": "ovrin.menu-button",
+      "source": "ovrin/plugins/ovrin.menu-button",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": "left",
+      "replaces": "omarchy.menu",
+      "enabled": true
+    },
+    {
+      "id": "ovrin.plugin-manager",
+      "source": "ovrin/plugins/ovrin.plugin-manager",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": "right",
+      "enabled": true
+    }
+  ],
+  "community": [
+    {
+      "id": "io.github.alejandro-llanes.news",
+      "url": "https://github.com/alejandro-llanes/omarchy-news.git",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": "left",
+      "enabled": true
+    },
+    {
+      "id": "akshar.radio-atlas",
+      "url": "https://github.com/AksharP5/omarchy-radio-atlas.git",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": "left",
+      "enabled": true
+    },
+    {
+      "id": "io.github.moizibnyousaf.omawhatsapp",
+      "url": "https://github.com/MoizIbnYousaf/Omarchy-Whatsapp.git",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": "right",
+      "service": true,
+      "enabled": true
+    },
+    {
+      "id": "io.github.kkosu.youtube-suggester",
+      "url": "https://github.com/Kristijan-K/omarchy-youtube-suggester.git",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": "right",
+      "enabled": true
+    },
+    {
+      "id": "harshith.system-monitor",
+      "url": "https://github.com/Harshith292002/omarchy-system-monitor.git",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": "right",
+      "settings": {
+        "barMode": "Icon"
+      },
+      "enabled": true
+    },
+    {
+      "id": "io.github.chris.snitch",
+      "url": "https://github.com/ccdwyer/omarchy-snitch.git",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": "right",
+      "enabled": true
+    },
+    {
+      "id": "jankeesvw.notification-center",
+      "url": "https://github.com/jankeesvw/omarchy-notification-center.git",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": "right",
+      "enabled": true
+    },
+    {
+      "id": "omamail",
+      "url": "https://github.com/huacnlee/omamail.git",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": "right",
+      "enabled": true
+    },
+    {
+      "id": "nosignal.quattro4x4",
+      "url": "https://github.com/28allday/quattro-4x4.git",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": "right",
+      "service": true,
+      "enabled": true
+    },
+    {
+      "id": "alexzeitler.ytdlp",
+      "url": "https://github.com/AlexZeitler/omarchy-yt-dlp-plugin.git",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": "right",
+      "settings": {
+        "mode": "video",
+        "quality": "best",
+        "audioFormat": "mp3",
+        "dest": "$HOME/Downloads",
+        "transcribe": false
+      },
+      "enabled": true
+    },
+    {
+      "id": "firstpick.skill-manager",
+      "url": "https://github.com/Firstp1ck/omarchy-skill-manager.git",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": null,
+      "service": true,
+      "enabled": true
+    },
+    {
+      "id": "io.github.calebhat.themebook",
+      "url": "https://github.com/calebhat/omarchy-themebook.git",
+      "profiles": ["surface-laptop-4", "workstation-rig"],
+      "section": null,
+      "service": true,
+      "enabled": true
+    }
+  ]
+}

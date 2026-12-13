@@ -1,12 +1,12 @@
 {
   "version": 1,
   "idle": {
-    "screensaver": 150,
-    "lock": 300
+    "screensaver": 600,
+    "lock": 1200
   },
   "bar": {
     "position": "top",
-    "background": "none",
+    "background": "opaque",
     "layout": {
       "left": [
         {
@@ -31,7 +31,7 @@
       ],
       "centerEnd": [
         {
-          "id": "omarchy.elsewhen"
+          "id": "omarchy.keyboard-layout"
         },
         {
           "id": "omarchy.weather"
@@ -48,16 +48,10 @@
           "id": "omarchy.camera"
         },
         {
-          "id": "omarchy.keyboard-layout"
-        },
-        {
           "id": "omarchy.agents"
         },
         {
           "id": "omarchy.bluetooth"
-        },
-        {
-          "id": "omarchy.mv7plus"
         },
         {
           "id": "omarchy.audio"
@@ -76,16 +70,15 @@
   },
   "dock": {
     "position": "bottom",
+    "visibility": "first-app",
     "background": "auto",
     "pinned": [
-      "folio",
+      "nemo",
       "omarchy-browser",
       "omarchy-terminal",
       "omarchy-agent",
-      "omacalc",
-      "omawrite",
-      "cliamp",
-      "Game Vibes"
+      "dev.zed.Zed",
+      "obsidian"
     ]
   },
   "plugins": []
