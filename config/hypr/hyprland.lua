@@ -30,3 +30,12 @@ require("default.hypr.toggles")
 
 -- Add any other personal Hyprland configuration below.
 -- o.window("qemu", { workspace = "5" })
+
+-- Agent terminals (app-id ovrin-agent) open silently on workspace 7 so the
+-- active layout never shifts and focus-follows-mouse cannot steal keystrokes.
+o.window("ovrin-agent", {
+  workspace = "7 silent",
+  no_initial_focus = true,
+  focus_on_activate = false,
+  tag = "+terminal",
+})

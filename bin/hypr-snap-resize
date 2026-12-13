@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Snap a dragged tiled-window edge to the next grid line in the drag direction.
+
+Called by Hyprland on left-button release when tiled geometry changed during the
+press (config/hypr/snap_resize.lua). Argument: the tiled geometry at press as
+JSON: [{"address","x","y","w","h"}, ...] for that workspace. The neighbouring
+tiles follow because the layout moves the shared edge, never floating anything.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+DEBUG = os.environ.get("SNAP_DEBUG")
+
+
+def log(*a):
+    if DEBUG:
+        print(*a, file=sys.stderr)
+
+
+FRACTIONS_X = (0.25, 1 / 3, 0.5, 2 / 3, 0.75)
+FRACTIONS_Y = (0.25, 1 / 3, 0.5, 2 / 3, 0.75)
+MIN_DRAG = 12  # px an edge must move to count as a drag
+ON_LINE = 6    # px: already on a grid line, leave it
+
+
+def hypr(*args):
+    return subprocess.run(["hyprctl", *args], capture_output=True, text=True).stdout
+
+
+def clients(addresses):
+    out = {}
+    for c in json.loads(hypr("clients", "-j")):
+        if c["address"] in addresses and not c["floating"]:
+            out[c["address"]] = {
+                "address": c["address"],
+                "x": c["at"][0],
+                "y": c["at"][1],
+                "w": c["size"][0],
+                "h": c["size"][1],
+                "monitor": c["monitor"],
+                "workspace": c["workspace"]["id"],
+            }
+    return out
+
+
+def option(name):
+    text = hypr("getoption", name)
+    for token in text.replace(":", " ").split():
+        try:
+            return int(token)
+        except ValueError:
+            continue
+    return 0
+
+
+def usable(monitor_id):
+    for m in json.loads(hypr("monitors", "-j")):
+        if m["id"] == monitor_id:
+            left, top, right, bottom = m.get("reserved", [0, 0, 0, 0])
+            gap = option("general:gaps_out")
+            scale = m.get("scale", 1) or 1
+            w, h = round(m["width"] / scale), round(m["height"] / scale)
+            return (
+                m["x"] + left + gap,
+                m["y"] + top + gap,
+                w - left - right - 2 * gap,
+                h - top - bottom - 2 * gap,
+            )
+    return None
+
+
+def resize(address, dx, dy):
+    lua = (
+        "hl.config({ dwindle = { smart_resizing = false } }); "
+        f"hl.dispatch(hl.dsp.window.resize({{ x = {dx}, y = {dy}, relative = true, window = 'address:{address}' }})); "
+        "hl.config({ dwindle = { smart_resizing = true } })"
+    )
+    hypr("eval", lua)
+
+
+def settle(addresses):
+    last = None
+    for _ in range(12):
+        time.sleep(0.03)
+        now = clients(addresses)
+        if now == last:
+            return now
+        last = now
+    return last
+
+
+def moved_edge(before, after, axis):
+    """The edge line that moved most along axis: (old, new)."""
+    pos, size = ("x", "w") if axis == "x" else ("y", "h")
+    best = None
+    for a in after.values():
+        b = before.get(a["address"])
+        if not b:
+            continue
+        old_far, new_far = b[pos] + b[size], a[pos] + a[size]
+        if abs(new_far - old_far) >= MIN_DRAG and b[pos] == a[pos]:
+            cand = (old_far, new_far)
+            if not best or abs(cand[1] - cand[0]) > abs(best[1] - best[0]):
+                best = cand
+        if abs(a[pos] - b[pos]) >= MIN_DRAG and old_far == new_far:
+            cand = (b[pos], a[pos])
+            if not best or abs(cand[1] - cand[0]) > abs(best[1] - best[0]):
+                best = cand
+    return best
+
+
+def main():
+    before = {g["address"]: g for g in json.loads(sys.argv[1])}
+    after = settle(set(before))
+    if not after or set(after) != set(before):
+        return  # a window opened, closed or floated: not a resize
+    any_win = next(iter(after.values()))
+    area = usable(any_win["monitor"])
+    if not area:
+        return
+    gap_in = option("general:gaps_in")
+    for axis in ("x", "y"):
+        edge = moved_edge(before, after, axis)
+        if not edge:
+            continue
+        old, new = edge
+        origin, length = (area[0], area[2]) if axis == "x" else (area[1], area[3])
+        fracs = FRACTIONS_X if axis == "x" else FRACTIONS_Y
+        pos, size = ("x", "w") if axis == "x" else ("y", "h")
+        lefts = [a for a in after.values() if abs(a[pos] + a[size] - new) <= 2]
+        rights = [a for a in after.values() if abs(a[pos] - new) <= 2]
+        if lefts:
+            line = new + gap_in
+        elif rights:
+            line = new - gap_in
+            lefts = [a for a in after.values() if abs(a[pos] + a[size] + 2 * gap_in - new) <= 3]
+            rights = [a for a in after.values() if abs(a[pos] - new) <= 2]
+        else:
+            continue
+        grid = sorted(origin + f * length for f in fracs)
+        if any(abs(line - g) <= ON_LINE for g in grid):
+            continue
+        direction = 1 if new > old else -1
+        ahead = [g for g in grid if (g - line) * direction > 0]
+        target = min(ahead or grid, key=lambda g: abs(g - line))
+        delta = round(target - line)
+        log("axis", axis, "old", old, "new", new, "line", line, "target", round(target), "delta", delta)
+        for tile in lefts + rights:
+            resize(tile["address"], delta if axis == "x" else 0, delta if axis == "y" else 0)
+            now = settle(set(before))
+            if not now:
+                return
+            hit = any(abs(a[pos] + a[size] + gap_in - target) <= 4 for a in now.values())
+            if hit:
+                break
+            resize(tile["address"], -delta if axis == "x" else 0, -delta if axis == "y" else 0)
+            settle(set(before))
+        after = clients(set(before))
+
+
+if __name__ == "__main__":
+    main()

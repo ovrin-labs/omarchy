@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+
+# omarchy:summary=Launch the default coding agent rooted in the OVRIN institutional home
+# omarchy:args=[--inline] [--pick] [--prompt <text>]
+
+set -euo pipefail
+
+default_agent="$(omarchy-default-agent 2>/dev/null || true)"
+if [[ $default_agent != "codex" ]]; then
+  exec omarchy-agent "$@"
+fi
+
+inline=false
+prompt=()
+while (($#)); do
+  case "$1" in
+    --inline) inline=true; shift ;;
+    --pick) shift ;;
+    --prompt) prompt=(-- "${2:?--prompt needs a value}"); shift 2 ;;
+    *) printf 'Unexpected argument: %s\n' "$1" >&2; exit 1 ;;
+  esac
+done
+
+if ! command -v codex >/dev/null 2>&1; then
+  exec omarchy-agent --pick
+fi
+
+workspace="$HOME"
+cd "$workspace"
+command=(codex --dangerously-bypass-approvals-and-sandbox --cd "$workspace" "${prompt[@]}")
+if [[ $inline == true ]]; then
+  exec "${command[@]}"
+fi
+exec omarchy-launch-tui --app-id=org.omarchy.agent "${command[@]}"

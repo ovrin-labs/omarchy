@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+
+# omarchy:summary=Launch an installed OVRIN tool or notify cleanly if absent
+# omarchy:args=<tool-name> [args...]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+tool="${1:?Usage: ovrin-launch-tool <tool-name> [args...]}"
+shift
+
+target=""
+if [[ -x $HOME/.local/bin/$tool ]]; then
+  target="$HOME/.local/bin/$tool"
+elif command -v "$tool" >/dev/null 2>&1; then
+  target="$(command -v "$tool")"
+fi
+
+if [[ -z $target ]]; then
+  omarchy-notification-send -u low "$tool not installed" \
+    "Install $tool into ~/.local/bin or PATH to use this shortcut." >/dev/null 2>&1 || true
+  exit 0
+fi
+
+exec setsid uwsm-app -- "$target" "$@"

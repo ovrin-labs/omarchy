@@ -1,0 +1,245 @@
+#!/usr/bin/env bash
+# Reliably toggle Voxtype meeting mode with synchronized PipeWire audio retention.
+# The persistent visual indicator is driven by the daemon's meeting_state file
+# in the Quickshell OSD, so the HUD and the actual meeting lifecycle share one
+# source of truth.
+set -euo pipefail
+
+runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/voxtype"
+lock_file="${runtime_dir}/meeting-toggle.lock"
+hud_state_file="${runtime_dir}/meeting-hud-state"
+recorder_pid_file="${runtime_dir}/meeting-recorder.pid"
+temp_audio_file="${runtime_dir}/meeting-audio.wav"
+mkdir -p "$runtime_dir"
+
+exec 9>"$lock_file"
+flock -n 9 || exit 0
+
+write_hud_state() {
+    local state="$1"
+    local detail="${2:-}"
+    local temporary="${hud_state_file}.tmp.$$"
+    printf '%s\n%s\n%s\n' "$state" "$detail" "$(date +%s)" > "$temporary"
+    mv -f "$temporary" "$hud_state_file"
+}
+
+start_audio_recording() {
+    stop_audio_recording
+    rm -f "$temp_audio_file"
+
+    local default_sink monitor_source=""
+    default_sink="$(pactl get-default-sink 2>/dev/null || true)"
+    if [[ -n "$default_sink" ]] && pactl list sources short 2>/dev/null | grep -q "${default_sink}\.monitor"; then
+        monitor_source="${default_sink}.monitor"
+    fi
+
+    local pid
+    if [[ -n "$monitor_source" ]]; then
+        setsid ffmpeg -nostdin -loglevel info -y \
+            -f pulse -i default \
+            -f pulse -i "$monitor_source" \
+            -filter_complex "[0:a]aresample=48000[a0];[1:a]aresample=48000[a1];[a0][a1]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[aout]" \
+            -map "[aout]" \
+            -c:a pcm_s16le \
+            "$temp_audio_file" > "${runtime_dir}/recorder.log" 2>&1 9>&- &
+        pid=$!
+    else
+        setsid ffmpeg -nostdin -loglevel info -y \
+            -f pulse -i default \
+            -c:a pcm_s16le \
+            "$temp_audio_file" > "${runtime_dir}/recorder.log" 2>&1 9>&- &
+        pid=$!
+    fi
+    disown "$pid" 2>/dev/null || true
+    echo "$pid" > "$recorder_pid_file"
+}
+
+stop_audio_recording() {
+    if [[ -f "$recorder_pid_file" ]]; then
+        local pid
+        pid="$(cat "$recorder_pid_file" 2>/dev/null || true)"
+        if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+            kill -TERM "$pid" 2>/dev/null || true
+            for _ in $(seq 1 20); do
+                if ! kill -0 "$pid" 2>/dev/null; then
+                    break
+                fi
+                sleep 0.1
+            done
+            kill -9 "$pid" 2>/dev/null || true
+        fi
+        rm -f "$recorder_pid_file"
+    fi
+}
+
+attach_audio_to_meeting() {
+    local meeting_dir=""
+    local db_file="${HOME}/.local/share/voxtype/meetings/index.db"
+    if [[ -f "$db_file" ]]; then
+        meeting_dir="$(sqlite3 "$db_file" "SELECT storage_path FROM meetings ORDER BY started_at DESC LIMIT 1;" 2>/dev/null || true)"
+    fi
+
+    if [[ -n "$meeting_dir" && -d "$meeting_dir" && -f "$temp_audio_file" && -s "$temp_audio_file" ]]; then
+        local target_audio="${meeting_dir}/audio.wav"
+        mv -f "$temp_audio_file" "$target_audio"
+
+        # Update metadata.json
+        local meta_file="${meeting_dir}/metadata.json"
+        if [[ -f "$meta_file" ]] && command -v jq >/dev/null 2>&1; then
+            local tmp_meta="${meta_file}.tmp.$$"
+            jq '.audio_retained = true | .audio_file = "audio.wav"' "$meta_file" > "$tmp_meta" 2>/dev/null \
+                && mv -f "$tmp_meta" "$meta_file"
+        fi
+
+        # Update index.db
+        if [[ -f "$db_file" ]]; then
+            sqlite3 "$db_file" "UPDATE meetings SET audio_retained = 1 WHERE storage_path = '$meeting_dir';" 2>/dev/null || true
+        fi
+    fi
+    rm -f "$temp_audio_file"
+}
+
+wait_for_daemon() {
+    local attempt
+    for attempt in $(seq 1 50); do
+        if systemctl --user is-active --quiet voxtype.service \
+            && [[ -S "$runtime_dir/audio.sock" ]]; then
+            return 0
+        fi
+        sleep 0.1
+    done
+    return 1
+}
+
+ensure_daemon() {
+    if systemctl --user is-active --quiet voxtype.service \
+        && [[ -S "$runtime_dir/audio.sock" ]]; then
+        return 0
+    fi
+    systemctl --user restart voxtype.service
+    wait_for_daemon
+}
+
+meeting_state() {
+    local output
+    output="$(voxtype meeting status 2>&1 || true)"
+    case "${output,,}" in
+        *"meeting status: recording"*) printf '%s\n' recording ;;
+        *"meeting status: paused"*) printf '%s\n' paused ;;
+        *"no meeting currently in progress"*) printf '%s\n' idle ;;
+        *) printf '%s\n' unknown ;;
+    esac
+}
+
+finalize_hud_from_latest() {
+    local details words segments
+    details="$(voxtype meeting show latest 2>/dev/null || true)"
+    words="$(awk '/^Words:/ { print $2; exit }' <<< "$details")"
+    segments="$(awk '/^Segments:/ { print $2; exit }' <<< "$details")"
+    words="${words:-0}"
+    segments="${segments:-0}"
+    if [[ "$segments" =~ ^[0-9]+$ ]] && (( segments > 0 )); then
+        write_hud_state saved "${words} WORDS"
+    else
+        write_hud_state error "NO TRANSCRIPT"
+    fi
+}
+
+if [[ "${1:-}" == "--reconcile" ]]; then
+    finalize_hud_from_latest
+    exit 0
+fi
+
+reset_stale_meeting_state() {
+    # Stop background recording if any
+    stop_audio_recording
+    rm -f "$temp_audio_file"
+
+    # A crashed daemon can leave meeting_state saying "recording" even though
+    # no meeting exists in storage. Stop first, remove only the ephemeral state
+    # file, then start clean. A plain restart is insufficient in Voxtype 1.0.1:
+    # the new daemon can inherit and re-report the stale file unchanged.
+    systemctl --user stop voxtype.service
+    rm -f "$runtime_dir/meeting_state"
+    systemctl --user start voxtype.service
+    wait_for_daemon
+    [[ "$(meeting_state)" == "idle" ]]
+}
+
+# Preserve the user's intent when the exact failure that prompted this repair
+# recurs: a dead daemon plus a stale meeting_state that still says recording.
+# Restarting the daemon clears the stale file; do not then interpret the newly
+# idle state as a request to start another meeting on the same key press.
+stale_state=""
+if [[ -f "$runtime_dir/meeting_state" ]]; then
+    IFS= read -r stale_state < "$runtime_dir/meeting_state" || true
+    stale_state="${stale_state,,}"
+fi
+
+if ! systemctl --user is-active --quiet voxtype.service \
+    || [[ ! -S "$runtime_dir/audio.sock" ]]; then
+    case "$stale_state" in
+        recording|paused)
+            reset_stale_meeting_state
+            write_hud_state error "STALE STATE CLEARED"
+            exit 0
+            ;;
+    esac
+fi
+
+ensure_daemon
+state="$(meeting_state)"
+
+case "$state" in
+    idle)
+        write_hud_state starting "OPENING MIC"
+        start_audio_recording
+        voxtype meeting start --title "$(date '+%Y-%m-%d %H:%M')" >/dev/null 2>&1 || true
+        started=false
+        for attempt in $(seq 1 50); do
+            if [[ "$(meeting_state)" == "recording" ]]; then
+                started=true
+                break
+            fi
+            sleep 0.1
+        done
+        if [[ "$started" == true ]]; then
+            write_hud_state recording ""
+        else
+            stop_audio_recording
+            rm -f "$temp_audio_file"
+            write_hud_state error "START FAILED"
+            exit 1
+        fi
+        ;;
+    recording|paused)
+        # Voxtype 1.0.1 can print a storage error yet still return success and
+        # leave meeting_state as recording. The state transition, not the exit
+        # code, is the postcondition that matters.
+        write_hud_state saving "TRANSCRIBING"
+        stop_audio_recording
+        voxtype meeting stop >/dev/null 2>&1 || true
+        stopped=false
+        for attempt in $(seq 1 50); do
+            if [[ "$(meeting_state)" == "idle" ]]; then
+                stopped=true
+                break
+            fi
+            sleep 0.1
+        done
+        if [[ "$stopped" != true ]]; then
+            reset_stale_meeting_state
+            write_hud_state error "STOP FAILED"
+            exit 1
+        fi
+
+        attach_audio_to_meeting
+        finalize_hud_from_latest
+        ;;
+    unknown)
+        # One controlled daemon restart resolves corrupt/stale runtime state;
+        # never guess whether to start a second recording.
+        reset_stale_meeting_state
+        write_hud_state error "STATE RECOVERED"
+        ;;
+esac

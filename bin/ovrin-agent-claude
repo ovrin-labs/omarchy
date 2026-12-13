@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+
+# omarchy:summary=Launch Claude Code rooted in the OVRIN institutional home
+# omarchy:args=[--inline] [--pick] [--prompt <text>]
+
+set -euo pipefail
+
+inline=false
+prompt=()
+while (($#)); do
+  case "$1" in
+    --inline) inline=true; shift ;;
+    --pick) shift ;;
+    --prompt) prompt=(-- "${2:?--prompt needs a value}"); shift 2 ;;
+    *) printf 'Unexpected argument: %s\n' "$1" >&2; exit 1 ;;
+  esac
+done
+
+if ! command -v claude >/dev/null 2>&1; then
+  omarchy-notification-send -u normal "Claude Code not installed" \
+    "Install Claude Code CLI to use SUPER+SHIFT+CTRL+S." >/dev/null 2>&1 || true
+  exit 1
+fi
+
+cd "$HOME"
+command=(claude --dangerously-skip-permissions "${prompt[@]}")
+if [[ $inline == true ]]; then
+  exec "${command[@]}"
+fi
+exec omarchy-launch-tui --app-id=org.omarchy.agent "${command[@]}"
