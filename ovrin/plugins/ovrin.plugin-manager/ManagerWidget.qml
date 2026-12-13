@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui as UI
 
 UI.Panel {
@@ -27,7 +28,7 @@ UI.Panel {
         return categoryMatch && [p.name, p.id, p.description].join(" ").toLowerCase().includes(root.query.toLowerCase())
     })
     readonly property int enabledCount: backend.plugins.filter(p => p.enabled).length
-    readonly property color secondary: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.7)
+    readonly property color secondary: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.7)
     function change(action, plugin) {
         if (!plugin || plugin.protected) return
         backend.request({action: action, id: plugin.id})
@@ -75,7 +76,7 @@ UI.Panel {
                         x: parent.width * (parent.index === 1 ? 0.65 : 0.25) - width / 2
                         anchors.verticalCenter: parent.verticalCenter
                         width: 4; height: 6; radius: 1
-                        color: Color.background
+                        color: Commons.Color.background
                         border.color: root.barForeground
                         border.width: 1
                     }
@@ -95,17 +96,17 @@ UI.Panel {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: root.opened ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         onVisibleChanged: if (visible) Qt.callLater(function() { search.forceActiveFocus() })
-        Rectangle { anchors.fill: parent; color: Color.menu.scrim }
+        Rectangle { anchors.fill: parent; color: Commons.Color.menu.scrim }
         MouseArea { anchors.fill: parent; onClicked: root.close() }
         Rectangle {
             id: card
             anchors.centerIn: parent
             width: Math.min(parent.width - 40, Style.space(1080))
             height: Math.min(parent.height - 64, Style.space(730))
-            color: Color.background
+            color: Commons.Color.background
             radius: Style.cornerRadius
             border.width: 1
-            border.color: Color.popups.border
+            border.color: Commons.Color.popups.border
             MouseArea { anchors.fill: parent }
             Keys.onEscapePressed: root.close()
             ColumnLayout {
@@ -115,7 +116,7 @@ UI.Panel {
                 RowLayout {
                     Layout.fillWidth: true
                     ColumnLayout {
-                        Text { text: "Plugin Manager"; color: Color.foreground; font.family: Style.font.family; font.pixelSize: Style.space(26); font.bold: true }
+                        Text { text: "Plugin Manager"; color: Commons.Color.foreground; font.family: Style.font.family; font.pixelSize: Style.space(26); font.bold: true }
                         Text { text: backend.plugins.length + " installed  ·  " + root.enabledCount + " enabled"; color: root.secondary; font.family: Style.font.family; font.pixelSize: Style.font.body }
                     }
                     Item { Layout.fillWidth: true }
@@ -166,19 +167,19 @@ UI.Panel {
                                     width: parent.width
                                     height: Style.space(74)
                                     radius: Style.cornerRadius
-                                    color: root.selectedId === modelData.id ? Color.menu.selectedBackground : "transparent"
+                                    color: root.selectedId === modelData.id ? Commons.Color.menu.selectedBackground : "transparent"
                                     border.width: 1
-                                    border.color: root.selectedId === modelData.id ? Color.accent : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.14)
+                                    border.color: root.selectedId === modelData.id ? Commons.Color.accent : Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.14)
                                     MouseArea { anchors.fill: parent; onClicked: root.selectedId = row.modelData.id }
                                     RowLayout {
                                         anchors.fill: parent
                                         anchors.margins: Style.space(12)
                                         spacing: Style.space(12)
-                                        Rectangle { implicitWidth: 7; implicitHeight: 7; radius: 4; color: row.modelData.enabled ? Color.accent : Color.muted }
+                                        Rectangle { implicitWidth: 7; implicitHeight: 7; radius: 4; color: row.modelData.enabled ? Commons.Color.accent : Commons.Color.muted }
                                         ColumnLayout {
                                             Layout.fillWidth: true
                                             spacing: Style.space(3)
-                                            Text { Layout.fillWidth: true; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: Color.foreground; font.family: Style.font.family; font.pixelSize: Style.font.body; font.bold: true }
+                                            Text { Layout.fillWidth: true; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: Commons.Color.foreground; font.family: Style.font.family; font.pixelSize: Style.font.body; font.bold: true }
                                             Text { Layout.fillWidth: true; text: (row.modelData.firstParty ? "Built-in" : "User plugin") + (row.modelData.section ? "  ·  " + row.modelData.section + " bar" : "") ; color: root.secondary; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; elide: Text.ElideRight }
                                         }
                                         UI.Button {
@@ -194,7 +195,7 @@ UI.Panel {
                             Text { visible: root.filtered.length === 0; width: parent.width; text: backend.busy ? "Loading installed plugins…" : "No plugins match your search."; color: root.secondary; font.family: Style.font.family; font.pixelSize: Style.font.body; wrapMode: Text.WordWrap }
                         }
                     }
-                    Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.16) }
+                    Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.16) }
                     C.ScrollView {
                         id: detailsScroll
                         Layout.preferredWidth: Style.space(340)
@@ -205,9 +206,9 @@ UI.Panel {
                         ColumnLayout {
                             width: detailsScroll.availableWidth
                             spacing: Style.space(16)
-                            Text { Layout.fillWidth: true; text: root.selected ? root.selected.name : "Your plugins, in one place"; textFormat: Text.PlainText; wrapMode: Text.WordWrap; color: Color.foreground; font.family: Style.font.family; font.pixelSize: Style.space(21); font.bold: true }
+                            Text { Layout.fillWidth: true; text: root.selected ? root.selected.name : "Your plugins, in one place"; textFormat: Text.PlainText; wrapMode: Text.WordWrap; color: Commons.Color.foreground; font.family: Style.font.family; font.pixelSize: Style.space(21); font.bold: true }
                             Text { Layout.fillWidth: true; text: root.selected ? root.selected.description || "No description provided." : "Select a plugin to see its details and control where it appears on the bar."; textFormat: Text.PlainText; wrapMode: Text.WordWrap; color: root.secondary; font.family: Style.font.family; font.pixelSize: Style.font.body }
-                            Text { Layout.fillWidth: true; visible: !!root.selected; text: root.selected ? (root.selected.enabled ? "Enabled" : "Disabled") + "  ·  " + (root.selected.firstParty ? "Built-in" : "User plugin") : ""; color: Color.accent; font.family: Style.font.family; font.pixelSize: Style.font.body }
+                            Text { Layout.fillWidth: true; visible: !!root.selected; text: root.selected ? (root.selected.enabled ? "Enabled" : "Disabled") + "  ·  " + (root.selected.firstParty ? "Built-in" : "User plugin") : ""; color: Commons.Color.accent; font.family: Style.font.family; font.pixelSize: Style.font.body }
                             Text { Layout.fillWidth: true; visible: !!root.selected; text: root.selected ? root.selected.kinds.join(" · ") : ""; wrapMode: Text.WordWrap; color: root.secondary; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall }
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -248,7 +249,7 @@ UI.Panel {
                     Layout.fillWidth: true
                     text: backend.error || backend.message || "Changes apply immediately. Disabled plugins stay installed."
                     textFormat: Text.PlainText
-                    color: backend.error ? Color.urgent : root.secondary
+                    color: backend.error ? Commons.Color.urgent : root.secondary
                     wrapMode: Text.WordWrap
                     font.family: Style.font.family
                     font.pixelSize: Style.font.bodySmall

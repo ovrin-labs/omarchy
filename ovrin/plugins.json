@@ -116,6 +116,21 @@
       "section": null,
       "service": true,
       "enabled": true
+    },
+    {
+      "id": "cbayschm74.laptop-power-center",
+      "url": "https://github.com/cbayschm74/omarchy-laptop-power-center.git",
+      "profiles": ["surface-laptop-4"],
+      "section": "right",
+      "replaces": "omarchy.power",
+      "enabled": true
+    },
+    {
+      "id": "nixfred.trackpad-pulse",
+      "url": "https://github.com/nixfred/trackpad.pulse.git",
+      "profiles": ["surface-laptop-4"],
+      "section": "right",
+      "enabled": true
     }
   ]
 }
