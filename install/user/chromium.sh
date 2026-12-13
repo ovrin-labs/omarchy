@@ -1,7 +1,9 @@
-# Chrome ships in the base packages, so it never goes through
-# omarchy-install-browser, and fresh installs mark every migration as already
-# applied. /etc/skel gives it its flags, but the native messaging hosts the
-# bundled extensions talk to have to be registered here.
+# In OVRIN Omarchy, Firefox is the primary browser and Chrome/Chromium is an
+# optional developer browser. Only run Chromium profile hooks when installed.
+if ! omarchy-cmd-present google-chrome-stable && ! omarchy-cmd-present chromium; then
+  return 0 2>/dev/null || exit 0
+fi
+
 omarchy-install-chromium-copy-url
 omarchy-install-chromium-ytdlp
 

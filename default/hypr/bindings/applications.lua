@@ -13,14 +13,20 @@ if o.preinstalled_bindings_enabled() then
   -- Bindings for preinstalled Omarchy applications, TUIs, and web apps.
   o.bind("SUPER + ALT + RETURN", "Tmux", { omarchy = "terminal-tmux" })
   o.bind("SUPER + CTRL + RETURN", "Herdr", { omarchy = "terminal-herdr" })
-  o.bind("SUPER + SHIFT + Q", "Calculator", "omacalc")
-  o.bind("XF86Calculator", "Calculator", "omacalc")
-  o.bind("SUPER + SHIFT + ALT + M", "Music TUI", { tui = "cliamp", focus = true })
+  if o.cmd_present("omacalc") then
+    o.bind("SUPER + SHIFT + Q", "Calculator", "omacalc")
+    o.bind("XF86Calculator", "Calculator", "omacalc")
+  end
+  if o.cmd_present("cliamp") then
+    o.bind("SUPER + SHIFT + ALT + M", "Music TUI", { tui = "cliamp", focus = true })
+  end
   if o.cmd_present("lazydocker") then
     o.bind("SUPER + SHIFT + D", "Docker", { tui = "omarchy-launch-docker-tui" })
   end
   o.bind("SUPER + SHIFT + O", "Obsidian", { launch = "obsidian", focus = "^obsidian$" })
-  o.bind("SUPER + SHIFT + W", "Omawrite", { launch = "omawrite" })
+  if o.cmd_present("omawrite") then
+    o.bind("SUPER + SHIFT + W", "Omawrite", { launch = "omawrite" })
+  end
   o.bind("SUPER + SHIFT + " .. keyboard.key("SLASH"), "Passwords", { omarchy = "1password" })
 
   -- Hotkeys for apps and web apps whose services depend on the region

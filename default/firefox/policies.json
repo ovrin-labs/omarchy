@@ -2,9 +2,23 @@
   "policies": {
     "DisableAppUpdate": true,
     "DontCheckDefaultBrowser": true,
+    "ExtensionSettings": {
+      "@testpilot-containers": {
+        "installation_mode": "normal_installed",
+        "install_url": "https://addons.mozilla.org/firefox/downloads/latest/multi-account-containers/latest.xpi"
+      }
+    },
     "Preferences": {
       "apz.overscroll.enabled": {
         "Value": true,
+        "Status": "default"
+      },
+      "browser.tabs.warnOnClose": {
+        "Value": false,
+        "Status": "default"
+      },
+      "browser.toolbars.bookmarks.visibility": {
+        "Value": "always",
         "Status": "default"
       },
       "media.ffmpeg.vaapi.enabled": {
@@ -15,8 +29,28 @@
         "Value": true,
         "Status": "default"
       },
+      "privacy.userContext.enabled": {
+        "Value": true,
+        "Status": "default"
+      },
+      "privacy.userContext.newTabContainerOnLeftClick.enabled": {
+        "Value": true,
+        "Status": "default"
+      },
+      "privacy.userContext.ui.enabled": {
+        "Value": true,
+        "Status": "default"
+      },
+      "signon.management.page.fileImport.enabled": {
+        "Value": true,
+        "Status": "default"
+      },
       "widget.disable-swipe-tracker": {
         "Value": false,
+        "Status": "default"
+      },
+      "widget.use-xdg-desktop-portal.file-picker": {
+        "Value": 1,
         "Status": "default"
       },
       "widget.wayland.fractional-scale.enabled": {

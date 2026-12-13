@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+
+# omarchy:summary=Launch Ladybird in a named or temporary profile
+# omarchy:args=<profile|temp|--list> [ladybird-args...]
+
+set -euo pipefail
+
+ladybird_bin=""
+if [[ -x $HOME/.local/bin/ladybird ]]; then
+  ladybird_bin="$HOME/.local/bin/ladybird"
+elif command -v ladybird >/dev/null 2>&1; then
+  ladybird_bin="$(command -v ladybird)"
+else
+  echo "ovrin-ladybird-profile: ladybird not found in ~/.local/bin or PATH" >&2
+  exit 1
+fi
+
+profiles_dir="${XDG_DATA_HOME:-$HOME/.local/share}/Ladybird/Profiles"
+
+case "${1:-}" in
+  ""|-h|--help)
+    cat <<'USAGE'
+Usage: ovrin-ladybird-profile <profile-name|temp|--list> [ladybird-args...]
+
+  <profile-name>   Launch Ladybird using a named profile (lowercase [a-z0-9_-])
+  temp|ephemeral   Launch Ladybird with a temporary profile deleted on close
+  --list           List existing Ladybird profile directories
+USAGE
+    exit 0
+    ;;
+  --list)
+    if [[ -d $profiles_dir ]]; then
+      find "$profiles_dir" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort
+    fi
+    exit 0
+    ;;
+  temp|ephemeral)
+    shift
+    exec "$ladybird_bin" --temporary-profile "$@"
+    ;;
+  *)
+    profile="$1"
+    if [[ ! $profile =~ ^[a-z0-9_-]+$ ]]; then
+      echo "ovrin-ladybird-profile: invalid profile name '$profile' (use lowercase ASCII letters, digits, '_' or '-')" >&2
+      exit 2
+    fi
+    shift
+    exec "$ladybird_bin" --profile "$profile" "$@"
+    ;;
+esac

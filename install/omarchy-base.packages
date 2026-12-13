@@ -1,8 +1,9 @@
-# Omarchy core package list pacstrapped by the ISO.
+# OVRIN Omarchy 4.6 core package list (curated from upstream v4.6.1).
 # The ISO builder also reads this file when constructing the offline mirror.
 
 adwaita-cursors
 aether
+alacritty
 alsa-utils
 asdcontrol
 avahi
@@ -15,7 +16,6 @@ bluez-utils
 bolt
 brightnessctl
 btop
-cliamp
 cmake
 crun
 cups
@@ -32,30 +32,24 @@ exfatprogs
 expac
 eza
 fakeroot
-fantasi
 fastfetch
 fcitx5
-fcitx5-chewing
-fcitx5-chinese-addons
 fcitx5-gtk
-fcitx5-hangul
-fcitx5-mozc
 fcitx5-qt
-fcitx5-table-extra
 fd
 ffmpeg
 ffmpegthumbnailer
-flowtunes
-folio
+file-roller
+firefox
 fontconfig
 foot
 fzf
 ghostscript
 git
 gliff
+gnome-disk-utility
 gnome-keyring
 gnome-themes-extra
-google-chrome
 greetd
 grim
 gpu-screen-recorder
@@ -64,7 +58,6 @@ gvfs-mtp
 gvfs-nfs
 gvfs-smb
 herdr
-hype
 hyprland
 hyprland-guiutils
 hyprland-preview-share-picker
@@ -74,12 +67,14 @@ imagemagick
 inetutils
 inotify-tools
 inxi
-networkmanager
 jq
 kernel-modules-hook
 kmscon
+ladybird-bin
 lazygit
 less
+libarchive
+libgsf
 libsecret
 libvips
 libyaml
@@ -91,8 +86,9 @@ man-db
 maplemono-nf-cn-basic
 mariadb-libs
 mise-bin
-monologue
-gnome-disk-utility
+nemo
+nemo-fileroller
+networkmanager
 nodejs
 noto-fonts
 noto-fonts-cjk-vf
@@ -100,69 +96,64 @@ noto-fonts-emoji
 nss-mdns
 nvim
 obsidian
-omacalc
-omacut
-omaview
-omawrite
 omarchy-boot-secure
-omarchy-nvim
 omarchy-hyprland-titlebars
-# Local model recipes and their engine.
+# Local model recipes and their engine (invoked on demand only; never auto-loaded).
 omarchy-local-ai
+omarchy-nvim
 # Stock power-profiles-daemon has no cppc_cpufreq driver, so profiles do nothing
 # on ARM laptops. Back to stock once upstream merges MR !236 and !239.
 omarchy-power-profiles-daemon
 omarchy-screensaver
-omarchy-themes-intros
-omarchy-themes-loops
 omasnap
+omaview
 # OWE owns desktop video backgrounds and feeds the lock screen its frames.
 owe
+p7zip
 pacman-contrib
 pamixer
 papers
 pi-coding-agent
 pinta
-plain
 playwright-cli
 plocate
 # Draws the shutdown splash, and the unlock prompt in a systemd initramfs (Apple
 # Silicon's); omarchy-splash draws it in the busybox one.
 plymouth
 podman
+poppler-glib
 postgresql-libs
 python-gobject
 python-poetry-core
+qemu-user-static-binfmt
+qrencode
 qt6-base
 qt6-declarative
+qt6-imageformats
 qt6-multimedia
 qt6-svg
 qt6-wayland
 qtengine
-ttfx
-qemu-user-static-binfmt
-qrencode
-qt6-imageformats
 quickshell
 ripgrep
 rtkit
 ruby
 seatd
-signed
 slurp
 socat
+sqlite
 starship
-superwhisper-bin
 sway
 system-config-printer
 terminus-font
 tesseract
 tesseract-data-eng
 tldr
-tree-sitter-cli
 tmux
 tobi-try
+tree-sitter-cli
 ttf-jetbrains-mono-nerd-basic
+ttfx
 tzupdate
 udisks2
 ufw
@@ -177,14 +168,16 @@ wireless-regdb
 wireplumber
 wl-clipboard
 wlroots0.20
-wtype
 woff2-font-awesome
+wtype
 xdg-desktop-portal-gtk
 xdg-desktop-portal-hyprland
 xdg-terminal-exec
 xdg-user-dirs
 xorg-xrandr
+yaru-icon-theme
 yay
 yt-dlp
 zbar
+zed
 zoxide

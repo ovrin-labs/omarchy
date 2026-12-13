@@ -1,5 +1,5 @@
 [Default Applications]
-inode/directory=folio.desktop
+inode/directory=nemo.desktop
 
 image/png=omaview.desktop
 image/jpeg=omaview.desktop
@@ -22,9 +22,22 @@ image/jxl=omaview.desktop
 
 application/pdf=org.gnome.Papers.desktop
 
-x-scheme-handler/http=google-chrome.desktop
-x-scheme-handler/https=google-chrome.desktop
-x-scheme-handler/mailto=HEY.desktop
+# OVRIN browser hierarchy: Firefox default, Ladybird secondary, Chrome dev-only.
+x-scheme-handler/http=firefox.desktop
+x-scheme-handler/https=firefox.desktop
+
+# Archives open in File Roller for safe inspection instead of silent extraction.
+application/zip=org.gnome.FileRoller.desktop
+application/x-7z-compressed=org.gnome.FileRoller.desktop
+application/vnd.rar=org.gnome.FileRoller.desktop
+application/x-rar=org.gnome.FileRoller.desktop
+application/x-tar=org.gnome.FileRoller.desktop
+application/gzip=org.gnome.FileRoller.desktop
+application/x-compressed-tar=org.gnome.FileRoller.desktop
+application/x-xz=org.gnome.FileRoller.desktop
+application/x-xz-compressed-tar=org.gnome.FileRoller.desktop
+application/zstd=org.gnome.FileRoller.desktop
+application/x-zstd-compressed-tar=org.gnome.FileRoller.desktop
 
 video/mp4=omaview.desktop
 video/x-msvideo=omaview.desktop
@@ -55,8 +68,8 @@ audio/opus=omaview.desktop
 audio/x-vorbis+ogg=omaview.desktop
 audio/x-matroska=omaview.desktop
 
-text/markdown=omawrite.desktop
-text/x-markdown=omawrite.desktop
+text/markdown=omarchy-launch-editor.desktop
+text/x-markdown=omarchy-launch-editor.desktop
 
 text/plain=omarchy-launch-editor.desktop
 text/english=omarchy-launch-editor.desktop
@@ -77,7 +90,6 @@ application/xml=omarchy-launch-editor.desktop
 text/xml=omarchy-launch-editor.desktop
 text/x-lua=omarchy-launch-editor.desktop
 text/css=omarchy-launch-editor.desktop
-text/x-shellscript=omarchy-launch-editor.desktop
 application/json=omarchy-launch-editor.desktop
 application/toml=omarchy-launch-editor.desktop
 application/x-yaml=omarchy-launch-editor.desktop

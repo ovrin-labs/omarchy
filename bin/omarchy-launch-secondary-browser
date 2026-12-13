@@ -1,0 +1,22 @@
+#!/bin/bash
+
+# omarchy:summary=Launch the secondary browser (Ladybird)
+# omarchy:args=[url|ladybird-args...]
+
+set -euo pipefail
+
+ladybird_bin=""
+if [[ -x $HOME/.local/bin/ladybird ]]; then
+  ladybird_bin="$HOME/.local/bin/ladybird"
+elif command -v ladybird >/dev/null 2>&1; then
+  ladybird_bin="$(command -v ladybird)"
+fi
+
+if [[ -z $ladybird_bin ]]; then
+  omarchy-notification-send -u normal -g  "Ladybird not installed" \
+    "Install it with: omarchy install browser ladybird" >/dev/null 2>&1 || true
+  echo "omarchy-launch-secondary-browser: ladybird not found" >&2
+  exit 1
+fi
+
+exec setsid uwsm-app -- "$ladybird_bin" "$@"

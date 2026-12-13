@@ -133,10 +133,11 @@ fresh_home="$tmpdir/fresh-home"
 mkdir -p "$fresh_home"
 fresh_output=$(run_application_bindings "$fresh_home")
 grep -Fq $'SUPER + RETURN	Terminal' <<<"$fresh_output" || fail "default application bindings include essentials"
-grep -Fq $'SUPER + SHIFT + A	ChatGPT' <<<"$fresh_output" || fail "default application bindings include preinstalled web apps"
-grep -Fq $'SUPER + SHIFT + Q	Calculator' <<<"$fresh_output" || fail "default application bindings include the preinstalled calculator"
-grep -Fq $'XF86Calculator	Calculator' <<<"$fresh_output" || fail "default application bindings include the calculator hardware key"
-pass "default application bindings load from package defaults"
+grep -Fq $'SUPER + SHIFT + O	Obsidian' <<<"$fresh_output" || fail "default application bindings include core preinstalled apps"
+if grep -Fq $'SUPER + SHIFT + A	ChatGPT' <<<"$fresh_output"; then
+  fail "OVRIN global region bindings must exclude consumer web-app bloat"
+fi
+pass "default application bindings load cleanly without consumer web-app bloat"
 
 removed_home="$tmpdir/removed-home"
 mkdir -p "$removed_home/.local/state/omarchy"
