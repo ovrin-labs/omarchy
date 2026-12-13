@@ -1,0 +1,8 @@
+[Nemo Action]
+Name=Hide / Unhide (.hidden)
+Comment=Toggle selected items in this folder's .hidden file (Ctrl+H shows/hides)
+Exec=nemo-toggle-hidden %F
+Icon-Name=view-hidden
+Selection=notnone
+Extensions=any;
+Quote=double

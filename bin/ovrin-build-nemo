@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+
+# omarchy:summary=Build and install OVRIN patched Nemo 6.6.4 (Preview Pane, Tab rename, exact MIME types)
+# omarchy:args=[--user-local|--package] [--config-only]
+
+set -euo pipefail
+
+OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
+PATCH_FILE="$OMARCHY_PATH/ovrin/nemo/ovrin-nemo-6.6.4.patch"
+PKGBUILD_DIR="$OMARCHY_PATH/ovrin/nemo"
+NEMO_VER="6.6.4"
+
+mode="user-local"
+config_only=0
+
+while (( $# > 0 )); do
+  case "$1" in
+    --user-local) mode="user-local"; shift ;;
+    --package) mode="package"; shift ;;
+    --config-only) config_only=1; shift ;;
+    -h|--help)
+      cat <<'USAGE'
+Usage: ovrin-build-nemo [--user-local|--package] [--config-only]
+
+  --user-local   Build Nemo 6.6.4 with OVRIN patches into ~/.local/opt/nemo-ovrin
+                 and link ~/.local/bin/nemo (default; does not touch pacman DB)
+  --package      Build and install nemo-ovrin via makepkg -si
+  --config-only  Apply Nemo preferences, .hidden action, and MIME defaults only
+USAGE
+      exit 0
+      ;;
+    *)
+      echo "ovrin-build-nemo: unknown argument: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+apply_nemo_config() {
+  local actions_dir="${XDG_DATA_HOME:-$HOME/.local/share}/nemo/actions"
+  mkdir -p "$actions_dir"
+  install -Dm644 "$OMARCHY_PATH/default/nemo/actions/ovrin-toggle-hidden.nemo_action" \
+    "$actions_dir/ovrin-toggle-hidden.nemo_action"
+
+  if command -v gsettings >/dev/null 2>&1 && [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
+    gsettings set org.nemo.preferences thumbnail-limit 104857600 2>/dev/null || true
+    gsettings set org.nemo.preferences show-hidden-files false 2>/dev/null || true
+    gsettings set org.nemo.window-state start-with-sidebar true 2>/dev/null || true
+  fi
+
+  if command -v xdg-mime >/dev/null 2>&1; then
+    xdg-mime default nemo.desktop inode/directory 2>/dev/null || true
+    for archive_mime in \
+      application/zip \
+      application/x-7z-compressed \
+      application/vnd.rar \
+      application/x-rar \
+      application/x-tar \
+      application/gzip \
+      application/x-compressed-tar \
+      application/x-xz \
+      application/x-xz-compressed-tar; do
+      xdg-mime default org.gnome.FileRoller.desktop "$archive_mime" 2>/dev/null || true
+    done
+  fi
+}
+
+if (( config_only )); then
+  apply_nemo_config
+  echo "Applied OVRIN Nemo preferences, actions, and MIME defaults."
+  exit 0
+fi
+
+[[ -f $PATCH_FILE ]] || { echo "ovrin-build-nemo: missing patch $PATCH_FILE" >&2; exit 1; }
+
+if [[ $mode == "package" ]]; then
+  work_dir="$(mktemp -d "${TMPDIR:-/tmp}/ovrin-nemo-pkg.XXXXXX")"
+  trap 'rm -rf "$work_dir"' EXIT
+  cp "$PKGBUILD_DIR/PKGBUILD" "$PATCH_FILE" "$work_dir/"
+  (cd "$work_dir" && makepkg -si --noconfirm)
+  apply_nemo_config
+  echo "Installed nemo-ovrin system package."
+  exit 0
+fi
+
+# User-local build: builds Nemo 6.6.4 with OVRIN patches and symlinks ~/.local/bin/nemo
+for cmd in git meson ninja pkg-config; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    echo "ovrin-build-nemo: missing build tool '$cmd' (install with: sudo pacman -S --needed git meson ninja glib2-devel intltool poppler-glib libarchive libgsf)" >&2
+    exit 1
+  fi
+done
+
+build_root="${XDG_DATA_HOME:-$HOME/.local/share}/ovrin/build/nemo-${NEMO_VER}"
+src_dir="$build_root/src"
+build_dir="$build_root/build"
+install_prefix="$HOME/.local/opt/nemo-ovrin"
+
+mkdir -p "$build_root" "$HOME/.local/bin"
+
+if [[ ! -d $src_dir/.git ]]; then
+  rm -rf "$src_dir"
+  git clone --depth 1 --branch "$NEMO_VER" https://github.com/linuxmint/nemo.git "$src_dir"
+else
+  git -C "$src_dir" reset --hard HEAD
+  git -C "$src_dir" clean -fdx
+fi
+
+git -C "$src_dir" apply "$PATCH_FILE"
+
+rm -rf "$build_dir"
+meson setup "$build_dir" "$src_dir" \
+  --prefix="$install_prefix" \
+  --libexecdir=lib/nemo \
+  -Ddocs=false \
+  -Ddesktop=true \
+  -Dempty_view=false \
+  -Dexif=true \
+  -Dxmp=true \
+  -Dselinux=false
+
+meson compile -C "$build_dir"
+meson install -C "$build_dir"
+
+ln -sfn "$install_prefix/bin/nemo" "$HOME/.local/bin/nemo"
+apply_nemo_config
+
+echo "Built and installed OVRIN patched Nemo ${NEMO_VER} -> $HOME/.local/bin/nemo"

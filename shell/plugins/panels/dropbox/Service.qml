@@ -144,8 +144,8 @@ Item {
 
   function openFile(file) {
     if (!file || !file.path) return
-    // Files opens a file's folder with the file selected.
-    Quickshell.execDetached(["uwsm-app", "--", "folio", String(file.path)])
+    // Open the file's location in the configured file manager (Nemo).
+    Quickshell.execDetached(["omarchy-launch-files", String(file.path)])
   }
 
   function fileUri(path) {

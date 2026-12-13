@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+
+# omarchy:summary=Toggle selected files or folders in their directory's .hidden file
+# omarchy:hidden=true
+
+set -euo pipefail
+
+for target in "$@"; do
+  dir="$(dirname -- "$target")"
+  base="$(basename -- "$target")"
+  hf="$dir/.hidden"
+  if [[ -f $hf ]] && grep -Fxq -- "$base" "$hf"; then
+    tmp="$(mktemp "$dir/.hidden.XXXXXX")"
+    grep -Fxv -- "$base" "$hf" > "$tmp" || true
+    if [[ -s $tmp ]]; then
+      mv -f "$tmp" "$hf"
+    else
+      rm -f "$tmp" "$hf"
+    fi
+  else
+    printf '%s\n' "$base" >> "$hf"
+  fi
+done

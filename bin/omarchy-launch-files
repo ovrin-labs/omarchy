@@ -1,5 +1,11 @@
 #!/bin/bash
 
-# omarchy:summary=Launch Files
+# omarchy:summary=Launch Files (OVRIN patched Nemo)
+# omarchy:args=[path...]
 
-exec setsid uwsm-app -- folio
+nemo_bin="nemo"
+if [[ -x $HOME/.local/bin/nemo ]]; then
+  nemo_bin="$HOME/.local/bin/nemo"
+fi
+
+exec setsid uwsm-app -- "$nemo_bin" "$@"

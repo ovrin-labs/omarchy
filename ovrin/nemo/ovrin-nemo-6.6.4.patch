@@ -1,0 +1,1788 @@
+diff --git i/gresources/nemo-shell-ui.xml w/gresources/nemo-shell-ui.xml
+index 50ce6d1..f873652 100644
+--- i/gresources/nemo-shell-ui.xml
++++ w/gresources/nemo-shell-ui.xml
+@@ -73,6 +73,7 @@
+ 			<menuitem name="Show Hide Statusbar" action="Show Hide Statusbar"/>
+             <separator/>
+ 			<menuitem name="Show Hide Extra Pane" action="Show Hide Extra Pane"/>
++			<menuitem name="Show Hide Preview Pane" action="Show Hide Preview Pane"/>
+             <menuitem name="Edit Location" action="Edit Location"/>
+ 		</placeholder>
+ 		<separator/>
+diff --git i/libnemo-extension/meson.build w/libnemo-extension/meson.build
+index 5b589d3..fa12096 100644
+--- i/libnemo-extension/meson.build
++++ w/libnemo-extension/meson.build
+@@ -61,20 +61,23 @@ nemo_extension = declare_dependency(
+   dependencies: nemo_extension_deps,
+ )
+ 
+-typelibdir = go_intr.get_variable(pkgconfig: 'typelibdir',
+-  pkgconfig_define: ['libdir', join_paths(get_option('prefix'), get_option('libdir'))]
+-)
++g_ir_scanner = find_program('g-ir-scanner', required: false)
++if g_ir_scanner.found()
++  typelibdir = go_intr.get_variable(pkgconfig: 'typelibdir',
++    pkgconfig_define: ['libdir', join_paths(get_option('prefix'), get_option('libdir'))]
++  )
+ 
+-gnome.generate_gir(nemo_extension_lib,
+-  sources: nemo_extension_sources + nemo_extension_headers,
+-  nsversion: '3.0',
+-  namespace: 'Nemo',
+-  export_packages: 'libnemo-extension',
+-  includes: [ 'Gtk-3.0', 'Gio-2.0', 'GLib-2.0', ],
+-  include_directories: [ rootInclude, ],
+-  install_dir_typelib: typelibdir,
+-  install: true,
+-)
++  gnome.generate_gir(nemo_extension_lib,
++    sources: nemo_extension_sources + nemo_extension_headers,
++    nsversion: '3.0',
++    namespace: 'Nemo',
++    export_packages: 'libnemo-extension',
++    includes: [ 'Gtk-3.0', 'Gio-2.0', 'GLib-2.0', ],
++    include_directories: [ rootInclude, ],
++    install_dir_typelib: typelibdir,
++    install: true,
++  )
++endif
+ 
+ pkgconfig.generate(filebase: 'libnemo-extension',
+   name: 'libnemo-extension',
+diff --git i/libnemo-private/nemo-file.c w/libnemo-private/nemo-file.c
+index 01d23be..0b2bae8 100644
+--- i/libnemo-private/nemo-file.c
++++ w/libnemo-private/nemo-file.c
+@@ -3400,7 +3400,7 @@ nemo_file_compare_for_sort (NemoFile *file_1,
+ 			}
+ 			break;
+ 		case NEMO_FILE_SORT_BY_TYPE:
+-			result = compare_by_type (file_1, file_2, FALSE);
++			result = compare_by_type (file_1, file_2, TRUE);
+ 			if (result == 0) {
+ 				result = compare_by_full_path (file_1, file_2);
+ 			}
+@@ -7117,7 +7117,7 @@ nemo_file_get_type_as_string (NemoFile *file)
+ 		return g_strdup (_("link (broken)"));
+     }
+ 
+-    return update_description_for_link (file, get_description (file, FALSE));
++    return update_description_for_link (file, get_description (file, TRUE));
+ }
+ 
+ char *
+diff --git i/meson.build w/meson.build
+index d08d689..a7f1bd4 100644
+--- i/meson.build
++++ w/meson.build
+@@ -133,6 +133,9 @@ if libselinux_enabled
+ endif
+ conf.set('HAVE_SELINUX', libselinux_enabled)
+ 
++poppler_glib = dependency('poppler-glib')
++libarchive   = dependency('libarchive')
++
+ # make sure pango development files are installed
+ pango = dependency('pango', version: '>=1.40.0')
+ # check for newer pango for necessary workarounds
+diff --git i/src/meson.build w/src/meson.build
+index 07a5695..217d16c 100644
+--- i/src/meson.build
++++ w/src/meson.build
+@@ -52,6 +52,7 @@ nemoCommon_sources = [
+   'nemo-pathbar.c',
+   'nemo-places-sidebar.c',
+   'nemo-plugin-manager.c',
++  'nemo-preview-pane.c',
+   'nemo-previewer.c',
+   'nemo-progress-info-widget.c',
+   'nemo-progress-ui-handler.c',
+@@ -103,7 +104,7 @@ if enableEmptyView
+ endif
+ 
+ nemo_deps = [ cinnamon, gail, glib, gtk, math,
+-  egg, nemo_extension, nemo_private, xapp ]
++  egg, nemo_extension, nemo_private, xapp, poppler_glib, libarchive ]
+ 
+ if exempi_enabled
+   nemo_deps += exempi
+diff --git i/src/nemo-actions.h w/src/nemo-actions.h
+index 0ec1c07..cd9a876 100644
+--- i/src/nemo-actions.h
++++ w/src/nemo-actions.h
+@@ -46,6 +46,7 @@
+ #define NEMO_ACTION_SHOW_HIDE_MENUBAR "Show Hide Menubar"
+ #define NEMO_ACTION_SHOW_HIDE_LOCATION_BAR "Show Hide Location Bar"
+ #define NEMO_ACTION_SHOW_HIDE_EXTRA_PANE "Show Hide Extra Pane"
++#define NEMO_ACTION_SHOW_HIDE_PREVIEW_PANE "Show Hide Preview Pane"
+ #define NEMO_ACTION_GO_TO_BURN_CD "Go to Burn CD"
+ #define NEMO_ACTION_EDIT_LOCATION "Edit Location"
+ #define NEMO_ACTION_COMPACT_VIEW "CompactView"
+diff --git i/src/nemo-list-view.c w/src/nemo-list-view.c
+index 63e3a95..2614397 100644
+--- i/src/nemo-list-view.c
++++ w/src/nemo-list-view.c
+@@ -113,6 +113,7 @@ struct NemoListViewDetails {
+ 	NemoFile *renaming_file;
+ 	gboolean rename_done;
+ 	guint renaming_file_activate_timeout;
++	NemoFile *pending_step_rename_file;
+ 
+ 	gulong clipboard_handler_id;
+ 
+@@ -1703,6 +1704,107 @@ editable_focus_out_cb (GtkWidget *widget,
+     return GDK_EVENT_PROPAGATE;
+ }
+ 
++static gboolean
++step_rename_idle_cb (gpointer user_data)
++{
++	NemoListView *view = NEMO_LIST_VIEW (user_data);
++	NemoFile *next_file = view->details->pending_step_rename_file;
++	view->details->pending_step_rename_file = NULL;
++
++	if (next_file != NULL && view->details->tree_view != NULL) {
++		GtkTreeIter iter;
++		if (nemo_list_model_get_first_iter_for_file (view->details->model, next_file, &iter)) {
++			GtkTreeSelection *sel = gtk_tree_view_get_selection (view->details->tree_view);
++			gtk_tree_selection_unselect_all (sel);
++			gtk_tree_selection_select_iter (sel, &iter);
++			nemo_list_view_start_renaming_file (NEMO_VIEW (view),
++							    next_file,
++							    nemo_file_is_directory (next_file));
++		}
++		nemo_file_unref (next_file);
++	}
++
++	g_object_unref (view);
++	return G_SOURCE_REMOVE;
++}
++
++static NemoFile *
++find_adjacent_file_for_rename (NemoListView *list_view,
++			       const gchar  *path_str,
++			       gint          delta)
++{
++	GtkTreeModel *model = GTK_TREE_MODEL (list_view->details->model);
++	GtkTreePath *path = gtk_tree_path_new_from_string (path_str);
++	GtkTreeIter iter;
++	NemoFile *result = NULL;
++
++	if (path == NULL || !gtk_tree_model_get_iter (model, &iter, path)) {
++		if (path != NULL) {
++			gtk_tree_path_free (path);
++		}
++		return NULL;
++	}
++
++	/* Walk among siblings at the same tree level, wrapping at boundaries */
++	GtkTreeIter parent_iter;
++	GtkTreeIter *parent_ptr = gtk_tree_model_iter_parent (model, &parent_iter, &iter) ? &parent_iter : NULL;
++	gint n_siblings = gtk_tree_model_iter_n_children (model, parent_ptr);
++	if (n_siblings > 1) {
++		gint *indices = gtk_tree_path_get_indices (path);
++		gint depth = gtk_tree_path_get_depth (path);
++		gint cur_idx = indices[depth - 1];
++
++		for (gint step = 1; step < n_siblings; step++) {
++			gint cand = (cur_idx + delta * step + n_siblings * 2) % n_siblings;
++			GtkTreeIter cand_iter;
++			if (gtk_tree_model_iter_nth_child (model, &cand_iter, parent_ptr, cand)) {
++				NemoFile *f = NULL;
++				gtk_tree_model_get (model, &cand_iter,
++						    NEMO_LIST_MODEL_FILE_COLUMN, &f,
++						    -1);
++				if (f != NULL) {
++					result = f; /* already ref'd by gtk_tree_model_get */
++					break;
++				}
++			}
++		}
++	}
++
++	gtk_tree_path_free (path);
++	return result;
++}
++
++static gboolean
++editable_key_press_cb (GtkWidget   *widget,
++		       GdkEventKey *event,
++		       gpointer     user_data)
++{
++	NemoListView *list_view = NEMO_LIST_VIEW (user_data);
++
++	if (event->keyval == GDK_KEY_Tab ||
++	    event->keyval == GDK_KEY_KP_Tab ||
++	    event->keyval == GDK_KEY_ISO_Left_Tab) {
++		gint delta = (event->keyval == GDK_KEY_ISO_Left_Tab ||
++			      (event->state & GDK_SHIFT_MASK)) ? -1 : 1;
++		const gchar *path_str = g_object_get_data (G_OBJECT (widget), "ovrin-edit-path");
++
++		if (list_view->details->pending_step_rename_file != NULL) {
++			nemo_file_unref (list_view->details->pending_step_rename_file);
++			list_view->details->pending_step_rename_file = NULL;
++		}
++		if (path_str != NULL) {
++			list_view->details->pending_step_rename_file =
++				find_adjacent_file_for_rename (list_view, path_str, delta);
++		}
++
++		gtk_cell_editable_editing_done (GTK_CELL_EDITABLE (widget));
++		gtk_cell_editable_remove_widget (GTK_CELL_EDITABLE (widget));
++		return GDK_EVENT_STOP;
++	}
++
++	return GDK_EVENT_PROPAGATE;
++}
++
+ static void
+ cell_renderer_editing_started_cb (GtkCellRenderer *renderer,
+ 				  GtkCellEditable *editable,
+@@ -1719,6 +1821,10 @@ cell_renderer_editing_started_cb (GtkCellRenderer *renderer,
+ 
+ 	list_view->details->original_name = g_strdup (gtk_entry_get_text (entry));
+ 
++	g_object_set_data_full (G_OBJECT (entry), "ovrin-edit-path",
++				g_strdup (path_str), g_free);
++	g_signal_connect (entry, "key-press-event",
++			  G_CALLBACK (editable_key_press_cb), list_view);
+ 	g_signal_connect (entry, "focus-out-event",
+ 			  G_CALLBACK (editable_focus_out_cb), list_view);
+ 
+@@ -1733,6 +1839,10 @@ cell_renderer_editing_canceled (GtkCellRendererText *cell,
+ 				NemoListView    *view)
+ {
+     view->details->editable_widget = NULL;
++	if (view->details->pending_step_rename_file != NULL) {
++		nemo_file_unref (view->details->pending_step_rename_file);
++		view->details->pending_step_rename_file = NULL;
++	}
+ 	nemo_view_set_is_renaming (NEMO_VIEW (view), FALSE);
+ 	nemo_view_unfreeze_updates (NEMO_VIEW (view));
+ }
+@@ -1790,6 +1900,10 @@ cell_renderer_edited (GtkCellRendererText *cell,
+ 		      NULL);
+ 
+ 	nemo_view_unfreeze_updates (NEMO_VIEW (view));
++
++	if (view->details->pending_step_rename_file != NULL) {
++		g_idle_add (step_rename_idle_cb, g_object_ref (view));
++	}
+ }
+ 
+ static char *
+@@ -3177,11 +3291,10 @@ nemo_list_view_file_changed (NemoView *view, NemoFile *file, NemoDirectory *dire
+ 	if (listview->details->renaming_file != NULL &&
+ 	    file == listview->details->renaming_file &&
+ 	    listview->details->rename_done) {
+-		/* This is (probably) the result of the rename operation, and
+-		 * the tree-view changes above could have resorted the list, so
+-		 * scroll to the new position
+-		 */
+-		if (nemo_list_model_get_tree_iter_from_file (listview->details->model, file, directory, &iter)) {
++		/* Skip scrolling back if Tab/Shift+Tab already moved to renaming the next row */
++		if (listview->details->editable_widget == NULL &&
++		    listview->details->pending_step_rename_file == NULL &&
++		    nemo_list_model_get_tree_iter_from_file (listview->details->model, file, directory, &iter)) {
+ 			file_path = gtk_tree_model_get_path (GTK_TREE_MODEL (listview->details->model), &iter);
+ 			gtk_tree_view_scroll_to_cell (listview->details->tree_view,
+ 						      file_path, NULL,
+@@ -4161,6 +4274,11 @@ nemo_list_view_finalize (GObject *object)
+ 	g_free (list_view->details->original_name);
+ 	list_view->details->original_name = NULL;
+ 
++	if (list_view->details->pending_step_rename_file != NULL) {
++		nemo_file_unref (list_view->details->pending_step_rename_file);
++		list_view->details->pending_step_rename_file = NULL;
++	}
++
+ 	if (list_view->details->double_click_path[0]) {
+ 		gtk_tree_path_free (list_view->details->double_click_path[0]);
+ 	}
+diff --git i/src/nemo-preview-pane.c w/src/nemo-preview-pane.c
+new file mode 100644
+index 0000000..efea741
+--- /dev/null
++++ w/src/nemo-preview-pane.c
+@@ -0,0 +1,1169 @@
++/* -*- Mode: C; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 8 -*- */
++/*
++ * OVRIN Native Docked Preview Pane for Nemo
++ */
++
++#include <config.h>
++#include "nemo-preview-pane.h"
++
++#include <string.h>
++#include <math.h>
++#include <unistd.h>
++#include <glib/gstdio.h>
++#include <gdk-pixbuf/gdk-pixbuf.h>
++#include <cairo.h>
++#include <poppler.h>
++#include <archive.h>
++#include <archive_entry.h>
++
++#define MAX_TEXT_PREVIEW_BYTES (64 * 1024)
++#define MAX_ARCHIVE_ENTRIES    250
++#define PREVIEW_DEBOUNCE_MS    50
++#define DEFAULT_PANE_WIDTH     380
++
++typedef enum {
++    PREVIEW_KIND_EMPTY = 0,
++    PREVIEW_KIND_IMAGE,
++    PREVIEW_KIND_PDF,
++    PREVIEW_KIND_TEXT,
++    PREVIEW_KIND_ICON
++} PreviewKind;
++
++typedef struct {
++    PreviewKind      kind;
++    GdkPixbuf       *pixbuf;       /* for IMAGE or rendered PDF page */
++    PopplerDocument *pdf_doc;      /* for PDF */
++    gint             pdf_page;
++    gint             pdf_n_pages;
++    gchar           *text;         /* for TEXT or ARCHIVE listing */
++    gchar           *extra_meta;   /* e.g. "1920 × 1080" or "12 pages" or "42 files" */
++    gint             orig_width;
++    gint             orig_height;
++} PreviewResult;
++
++typedef struct {
++    gchar *uri;
++    gchar *path;
++    gchar *mime_type;
++    gchar *display_name;
++    gint   pdf_page;
++} PreviewRequest;
++
++struct _NemoPreviewPane {
++    GtkBox parent_instance;
++
++    /* Header */
++    GtkWidget *title_label;
++    GtkWidget *close_button;
++
++    /* Main stack */
++    GtkWidget *stack;
++    GtkWidget *empty_icon;
++    GtkWidget *empty_label;
++    GtkWidget *image_area;
++    GtkWidget *pdf_bar;
++    GtkWidget *pdf_prev_btn;
++    GtkWidget *pdf_page_label;
++    GtkWidget *pdf_next_btn;
++    GtkWidget *text_view;
++
++    /* Footer metadata */
++    GtkWidget *meta_primary_label;
++    GtkWidget *meta_secondary_label;
++
++    /* State */
++    gboolean         active;
++    gchar           *current_uri;
++    gchar           *pending_uri;
++    gchar           *pending_path;
++    gchar           *pending_mime;
++    gchar           *pending_name;
++    gchar           *pending_type_desc;
++    gchar           *pending_size_str;
++    gchar           *pending_mtime_str;
++    gboolean         pending_is_dir;
++    GIcon           *pending_gicon;
++    guint            selection_count;
++
++    guint            debounce_id;
++    GCancellable    *cancellable;
++
++    /* Rendered data */
++    GdkPixbuf       *current_pixbuf;
++    PopplerDocument *current_pdf;
++    gint             current_pdf_page;
++    gint             current_pdf_n_pages;
++};
++
++enum {
++    SIGNAL_CLOSE_REQUESTED,
++    LAST_SIGNAL
++};
++
++static guint signals[LAST_SIGNAL] = { 0 };
++
++G_DEFINE_TYPE (NemoPreviewPane, nemo_preview_pane, GTK_TYPE_BOX)
++
++/* ---- Persistence helpers ------------------------------------------------ */
++
++static gchar *
++get_config_file_path (void)
++{
++    gchar *dir = g_build_filename (g_get_user_config_dir (), "nemo", NULL);
++    g_mkdir_with_parents (dir, 0755);
++    gchar *path = g_build_filename (dir, "preview-pane.ini", NULL);
++    g_free (dir);
++    return path;
++}
++
++gboolean
++nemo_preview_pane_load_visible (void)
++{
++    gchar *path = get_config_file_path ();
++    GKeyFile *kf = g_key_file_new ();
++    gboolean visible = TRUE; /* ON by default so the operator sees it immediately */
++
++    if (g_key_file_load_from_file (kf, path, G_KEY_FILE_NONE, NULL)) {
++        GError *err = NULL;
++        gboolean v = g_key_file_get_boolean (kf, "PreviewPane", "visible", &err);
++        if (err == NULL) {
++            visible = v;
++        } else {
++            g_error_free (err);
++        }
++    }
++
++    g_key_file_unref (kf);
++    g_free (path);
++    return visible;
++}
++
++void
++nemo_preview_pane_save_visible (gboolean visible)
++{
++    gchar *path = get_config_file_path ();
++    GKeyFile *kf = g_key_file_new ();
++
++    g_key_file_load_from_file (kf, path, G_KEY_FILE_NONE, NULL);
++    g_key_file_set_boolean (kf, "PreviewPane", "visible", visible);
++    g_key_file_save_to_file (kf, path, NULL);
++
++    g_key_file_unref (kf);
++    g_free (path);
++}
++
++gint
++nemo_preview_pane_load_width (void)
++{
++    gchar *path = get_config_file_path ();
++    GKeyFile *kf = g_key_file_new ();
++    gint width = DEFAULT_PANE_WIDTH;
++
++    if (g_key_file_load_from_file (kf, path, G_KEY_FILE_NONE, NULL)) {
++        GError *err = NULL;
++        gint w = g_key_file_get_integer (kf, "PreviewPane", "width", &err);
++        if (err == NULL && w >= 220 && w <= 900) {
++            width = w;
++        } else if (err != NULL) {
++            g_error_free (err);
++        }
++    }
++
++    g_key_file_unref (kf);
++    g_free (path);
++    return width;
++}
++
++void
++nemo_preview_pane_save_width (gint width)
++{
++    if (width < 220 || width > 900) {
++        return;
++    }
++
++    gchar *path = get_config_file_path ();
++    GKeyFile *kf = g_key_file_new ();
++
++    g_key_file_load_from_file (kf, path, G_KEY_FILE_NONE, NULL);
++    g_key_file_set_integer (kf, "PreviewPane", "width", width);
++    g_key_file_save_to_file (kf, path, NULL);
++
++    g_key_file_unref (kf);
++    g_free (path);
++}
++
++/* ---- Struct memory helpers ---------------------------------------------- */
++
++static void
++preview_result_free (gpointer data)
++{
++    PreviewResult *res = data;
++    if (res == NULL) {
++        return;
++    }
++    g_clear_object (&res->pixbuf);
++    g_clear_object (&res->pdf_doc);
++    g_free (res->text);
++    g_free (res->extra_meta);
++    g_free (res);
++}
++
++static void
++preview_request_free (gpointer data)
++{
++    PreviewRequest *req = data;
++    if (req == NULL) {
++        return;
++    }
++    g_free (req->uri);
++    g_free (req->path);
++    g_free (req->mime_type);
++    g_free (req->display_name);
++    g_free (req);
++}
++
++/* ---- File classification helpers ---------------------------------------- */
++
++static gboolean
++is_archive_mime (const gchar *mime, const gchar *path)
++{
++    if (mime != NULL) {
++        if (g_content_type_is_a (mime, "application/zip") ||
++            g_strcmp0 (mime, "application/zip") == 0 ||
++            g_strcmp0 (mime, "application/x-zip-compressed") == 0 ||
++            g_strcmp0 (mime, "application/x-7z-compressed") == 0 ||
++            g_strcmp0 (mime, "application/x-tar") == 0 ||
++            g_strcmp0 (mime, "application/x-compressed-tar") == 0 ||
++            g_strcmp0 (mime, "application/x-xz-compressed-tar") == 0 ||
++            g_strcmp0 (mime, "application/x-bzip-compressed-tar") == 0 ||
++            g_strcmp0 (mime, "application/x-zstd-compressed-tar") == 0 ||
++            g_strcmp0 (mime, "application/vnd.rar") == 0 ||
++            g_strcmp0 (mime, "application/x-rar") == 0) {
++            return TRUE;
++        }
++    }
++    if (path != NULL) {
++        gchar *lower = g_ascii_strdown (path, -1);
++                         g_str_has_suffix (lower, ".zip") ||
++                         g_str_has_suffix (lower, ".7z") ||
++                         g_str_has_suffix (lower, ".tar") ||
++                         g_str_has_suffix (lower, ".tar.gz") ||
++                         g_str_has_suffix (lower, ".tgz") ||
++                         g_str_has_suffix (lower, ".tar.xz") ||
++                         g_str_has_suffix (lower, ".tar.zst") ||
++                         g_str_has_suffix (lower, ".rar");
++        g_free (lower);
++        return match;
++    }
++    return FALSE;
++}
++
++static gboolean
++is_office_mime (const gchar *mime)
++{
++    if (mime == NULL) {
++        return FALSE;
++    }
++    return g_str_has_prefix (mime, "application/vnd.openxmlformats-officedocument.") ||
++           g_str_has_prefix (mime, "application/vnd.oasis.opendocument.") ||
++           g_strcmp0 (mime, "application/msword") == 0 ||
++           g_strcmp0 (mime, "application/vnd.ms-excel") == 0 ||
++           g_strcmp0 (mime, "application/vnd.ms-powerpoint") == 0 ||
++           g_strcmp0 (mime, "application/rtf") == 0;
++}
++
++static gboolean
++is_text_like (const gchar *mime, const gchar *path)
++{
++    if (mime != NULL) {
++        if (g_str_has_prefix (mime, "text/") ||
++            g_strcmp0 (mime, "application/json") == 0 ||
++            g_strcmp0 (mime, "application/xml") == 0 ||
++            g_strcmp0 (mime, "application/javascript") == 0 ||
++            g_strcmp0 (mime, "application/x-javascript") == 0 ||
++            g_strcmp0 (mime, "application/x-shellscript") == 0 ||
++            g_strcmp0 (mime, "application/x-perl") == 0 ||
++            g_strcmp0 (mime, "application/x-python") == 0 ||
++            g_strcmp0 (mime, "application/x-ruby") == 0 ||
++            g_strcmp0 (mime, "application/toml") == 0 ||
++            g_strcmp0 (mime, "application/yaml") == 0 ||
++            g_strcmp0 (mime, "application/x-yaml") == 0 ||
++            g_strcmp0 (mime, "application/x-desktop") == 0 ||
++            g_strcmp0 (mime, "application/sql") == 0) {
++            return TRUE;
++        }
++    }
++    if (path != NULL) {
++        static const char *exts[] = {
++            ".md", ".markdown", ".txt", ".json", ".jsonl", ".toml", ".yaml", ".yml",
++            ".ini", ".conf", ".cfg", ".log", ".csv", ".tsv", ".xml", ".html", ".htm",
++            ".css", ".js", ".ts", ".jsx", ".tsx", ".py", ".rs", ".c", ".h", ".cpp",
++            ".hpp", ".cc", ".go", ".lua", ".sh", ".bash", ".zsh", ".qml", ".nix",
++            ".sql", ".env", ".gitignore", ".desktop", ".service", ".timer", NULL
++        };
++        gchar *lower = g_ascii_strdown (path, -1);
++        for (int i = 0; exts[i] != NULL; i++) {
++            if (g_str_has_suffix (lower, exts[i])) {
++                g_free (lower);
++                return TRUE;
++            }
++        }
++        g_free (lower);
++    }
++    return FALSE;
++}
++
++/* ---- External thumbnailer helper (runs in worker thread) ---------------- */
++
++static GdkPixbuf *
++run_thumbnailer_to_pixbuf (const gchar *const *argv,
++                           const gchar        *tmp_png,
++                           GCancellable       *cancellable)
++{
++    GSubprocess *proc = g_subprocess_newv (argv,
++                                           G_SUBPROCESS_FLAGS_STDOUT_SILENCE |
++                                           G_SUBPROCESS_FLAGS_STDERR_SILENCE,
++                                           NULL);
++    if (proc == NULL) {
++        return NULL;
++    }
++
++    gboolean ok = g_subprocess_wait_check (proc, cancellable, NULL);
++    g_object_unref (proc);
++
++    GdkPixbuf *pb = NULL;
++    if (ok && !g_cancellable_is_cancelled (cancellable)) {
++        pb = gdk_pixbuf_new_from_file (tmp_png, NULL);
++    }
++    g_unlink (tmp_png);
++    return pb;
++}
++
++static GdkPixbuf *
++render_pdf_page_to_pixbuf (PopplerDocument *doc, gint page_idx, gint target_width)
++{
++    if (doc == NULL) {
++        return NULL;
++    }
++    gint n_pages = poppler_document_get_n_pages (doc);
++    if (page_idx < 0 || page_idx >= n_pages) {
++        return NULL;
++    }
++
++    PopplerPage *page = poppler_document_get_page (doc, page_idx);
++    if (page == NULL) {
++        return NULL;
++    }
++
++    double pw = 0, ph = 0;
++    poppler_page_get_size (page, &pw, &ph);
++    if (pw <= 0 || ph <= 0) {
++        g_object_unref (page);
++        return NULL;
++    }
++
++    double scale = (double) target_width / pw;
++    if (scale > 2.5) scale = 2.5;
++    if (scale < 0.25) scale = 0.25;
++
++    int w = (int) ceil (pw * scale);
++    int h = (int) ceil (ph * scale);
++    if (h > 1800) {
++        scale = 1800.0 / ph;
++        w = (int) ceil (pw * scale);
++        h = (int) ceil (ph * scale);
++    }
++
++    cairo_surface_t *surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, w, h);
++    cairo_t *cr = cairo_create (surface);
++
++    /* Crisp white paper page background */
++    cairo_set_source_rgb (cr, 1.0, 1.0, 1.0);
++    cairo_paint (cr);
++
++    cairo_scale (cr, scale, scale);
++    poppler_page_render (page, cr);
++
++    cairo_destroy (cr);
++    g_object_unref (page);
++
++    GdkPixbuf *pb = gdk_pixbuf_get_from_surface (surface, 0, 0, w, h);
++    cairo_surface_destroy (surface);
++    return pb;
++}
++
++static gchar *
++read_archive_listing (const gchar *path, gint *out_count, GCancellable *cancellable)
++{
++    struct archive *a = archive_read_new ();
++    archive_read_support_filter_all (a);
++    archive_read_support_format_all (a);
++
++    if (archive_read_open_filename (a, path, 16384) != ARCHIVE_OK) {
++        archive_read_free (a);
++        return NULL;
++    }
++
++    GString *buf = g_string_new (NULL);
++    struct archive_entry *entry;
++    gint total = 0;
++    gint shown = 0;
++
++    while (!g_cancellable_is_cancelled (cancellable) &&
++           archive_read_next_header (a, &entry) == ARCHIVE_OK) {
++        total++;
++        if (shown < MAX_ARCHIVE_ENTRIES) {
++            const char *name = archive_entry_pathname (entry);
++            la_int64_t sz = archive_entry_size (entry);
++            if (name != NULL) {
++                if (sz > 0) {
++                    gchar *sz_str = g_format_size ((guint64) sz);
++                    g_string_append_printf (buf, "%9s  %s\n", sz_str, name);
++                    g_free (sz_str);
++                } else {
++                    g_string_append_printf (buf, "           %s\n", name);
++                }
++                shown++;
++            }
++        }
++        archive_read_data_skip (a);
++    }
++
++    archive_read_close (a);
++    archive_read_free (a);
++
++    if (total > MAX_ARCHIVE_ENTRIES) {
++        g_string_append_printf (buf, "\n… and %d more items\n", total - MAX_ARCHIVE_ENTRIES);
++    }
++
++    if (out_count != NULL) {
++        *out_count = total;
++    }
++    return g_string_free (buf, FALSE);
++}
++
++/* ---- Worker thread entry point ------------------------------------------ */
++
++static void
++load_preview_thread (GTask        *task,
++                     gpointer      source_object G_GNUC_UNUSED,
++                     gpointer      task_data,
++                     GCancellable *cancellable)
++{
++    PreviewRequest *req = task_data;
++    PreviewResult *res = g_new0 (PreviewResult, 1);
++    res->kind = PREVIEW_KIND_ICON;
++
++    if (g_cancellable_is_cancelled (cancellable) || req->path == NULL) {
++        g_task_return_pointer (task, res, preview_result_free);
++        return;
++    }
++
++    const gchar *mime = req->mime_type ? req->mime_type : "";
++
++    /* 1. Images */
++    if (g_str_has_prefix (mime, "image/")) {
++        gint orig_w = 0, orig_h = 0;
++        gdk_pixbuf_get_file_info (req->path, &orig_w, &orig_h);
++
++        GdkPixbuf *pb = gdk_pixbuf_new_from_file_at_scale (req->path, 1200, 1200, TRUE, NULL);
++        if (pb != NULL) {
++            GdkPixbuf *rot = gdk_pixbuf_apply_embedded_orientation (pb);
++            g_object_unref (pb);
++            pb = rot;
++        } else if (g_file_test ("/usr/bin/glycin-thumbnailer", G_FILE_TEST_IS_EXECUTABLE)) {
++            /* Fallback for WebP / AVIF / HEIF / JXL / EXR via glycin */
++            gchar *tmp = g_strdup_printf ("/tmp/nemo-prev-%d-%u.png", (int) getpid (), g_random_int ());
++            const gchar *argv[] = {
++                "/usr/bin/glycin-thumbnailer",
++                "--input", req->uri,
++                "--output", tmp,
++                "--size", "1024",
++                NULL
++            };
++            pb = run_thumbnailer_to_pixbuf (argv, tmp, cancellable);
++            g_free (tmp);
++        }
++
++        if (pb != NULL) {
++            res->kind = PREVIEW_KIND_IMAGE;
++            res->pixbuf = pb;
++            res->orig_width = orig_w > 0 ? orig_w : gdk_pixbuf_get_width (pb);
++            res->orig_height = orig_h > 0 ? orig_h : gdk_pixbuf_get_height (pb);
++            res->extra_meta = g_strdup_printf ("%d × %d px", res->orig_width, res->orig_height);
++        }
++        g_task_return_pointer (task, res, preview_result_free);
++        return;
++    }
++
++    /* 2. PDF documents via poppler-glib */
++    if (g_strcmp0 (mime, "application/pdf") == 0) {
++        PopplerDocument *doc = poppler_document_new_from_file (req->uri, NULL, NULL);
++        if (doc != NULL) {
++            gint n_pages = poppler_document_get_n_pages (doc);
++            gint page_idx = CLAMP (req->pdf_page, 0, MAX (0, n_pages - 1));
++            GdkPixbuf *pb = render_pdf_page_to_pixbuf (doc, page_idx, 900);
++            if (pb != NULL) {
++                res->kind = PREVIEW_KIND_PDF;
++                res->pdf_doc = doc;
++                res->pixbuf = pb;
++                res->pdf_page = page_idx;
++                res->pdf_n_pages = n_pages;
++                res->extra_meta = g_strdup_printf ("%d %s", n_pages, n_pages == 1 ? "page" : "pages");
++            } else {
++                g_object_unref (doc);
++            }
++        }
++        g_task_return_pointer (task, res, preview_result_free);
++        return;
++    }
++
++    /* 3. Videos via ffmpegthumbnailer */
++    if (g_str_has_prefix (mime, "video/") &&
++        g_file_test ("/usr/bin/ffmpegthumbnailer", G_FILE_TEST_IS_EXECUTABLE)) {
++        gchar *tmp = g_strdup_printf ("/tmp/nemo-vid-%d-%u.png", (int) getpid (), g_random_int ());
++        const gchar *argv[] = {
++            "/usr/bin/ffmpegthumbnailer",
++            "-i", req->path,
++            "-o", tmp,
++            "-s", "800",
++            "-f",
++            NULL
++        };
++        GdkPixbuf *pb = run_thumbnailer_to_pixbuf (argv, tmp, cancellable);
++        g_free (tmp);
++        if (pb != NULL) {
++            res->kind = PREVIEW_KIND_IMAGE;
++            res->pixbuf = pb;
++            res->extra_meta = g_strdup ("Video preview");
++        }
++        g_task_return_pointer (task, res, preview_result_free);
++        return;
++    }
++
++    /* 4. Office documents via gsf-office-thumbnailer */
++    if (is_office_mime (mime) &&
++        g_file_test ("/usr/bin/gsf-office-thumbnailer", G_FILE_TEST_IS_EXECUTABLE)) {
++        gchar *tmp = g_strdup_printf ("/tmp/nemo-doc-%d-%u.png", (int) getpid (), g_random_int ());
++        const gchar *argv[] = {
++            "/usr/bin/gsf-office-thumbnailer",
++            "-i", req->path,
++            "-o", tmp,
++            "-s", "1024",
++            NULL
++        };
++        GdkPixbuf *pb = run_thumbnailer_to_pixbuf (argv, tmp, cancellable);
++        g_free (tmp);
++        if (pb != NULL) {
++            res->kind = PREVIEW_KIND_IMAGE;
++            res->pixbuf = pb;
++            res->extra_meta = g_strdup ("Document preview");
++        }
++        g_task_return_pointer (task, res, preview_result_free);
++        return;
++    }
++
++    /* 5. Archives (.zip, .7z, .tar.*, .rar, ZIP-based packages) via libarchive (read-only) */
++    if (is_archive_mime (mime, req->path)) {
++        gint count = 0;
++        gchar *listing = read_archive_listing (req->path, &count, cancellable);
++        if (listing != NULL && !g_cancellable_is_cancelled (cancellable)) {
++            res->kind = PREVIEW_KIND_TEXT;
++            res->text = listing;
++            res->extra_meta = g_strdup_printf ("%d %s in archive", count, count == 1 ? "entry" : "entries");
++        } else {
++            g_free (listing);
++        }
++        g_task_return_pointer (task, res, preview_result_free);
++        return;
++    }
++
++    /* 6. Text / Markdown / Code / JSON / TOML / Logs */
++    if (is_text_like (mime, req->path)) {
++        GFile *gf = g_file_new_for_path (req->path);
++        GFileInputStream *in = g_file_read (gf, cancellable, NULL);
++        g_object_unref (gf);
++
++        if (in != NULL) {
++            gchar *raw = g_malloc (MAX_TEXT_PREVIEW_BYTES + 1);
++            gsize bytes_read = 0;
++            gboolean ok = g_input_stream_read_all (G_INPUT_STREAM (in),
++                                                   raw,
++                                                   MAX_TEXT_PREVIEW_BYTES,
++                                                   &bytes_read,
++                                                   cancellable,
++                                                   NULL);
++            g_object_unref (in);
++
++            if (ok && !g_cancellable_is_cancelled (cancellable)) {
++                raw[bytes_read] = '\0';
++                /* Reject binary files containing NUL bytes */
++                if (memchr (raw, '\0', bytes_read) == NULL) {
++                    gchar *valid = g_utf8_make_valid (raw, (gssize) bytes_read);
++                    if (bytes_read == MAX_TEXT_PREVIEW_BYTES) {
++                        gchar *truncated = g_strconcat (valid, "\n\n… (preview truncated at 64 KB)", NULL);
++                        g_free (valid);
++                        valid = truncated;
++                    }
++                    res->kind = PREVIEW_KIND_TEXT;
++                    res->text = valid;
++                }
++            }
++            g_free (raw);
++        }
++        g_task_return_pointer (task, res, preview_result_free);
++        return;
++    }
++
++    g_task_return_pointer (task, res, preview_result_free);
++}
++
++/* ---- Drawing & UI updates ----------------------------------------------- */
++
++static gboolean
++on_image_area_draw (GtkWidget *widget, cairo_t *cr, gpointer user_data)
++{
++    NemoPreviewPane *pane = NEMO_PREVIEW_PANE (user_data);
++    if (pane->current_pixbuf == NULL) {
++        return FALSE;
++    }
++
++    GtkAllocation alloc;
++    gtk_widget_get_allocation (widget, &alloc);
++    if (alloc.width <= 4 || alloc.height <= 4) {
++        return FALSE;
++    }
++
++    const int pad = 8;
++    double avail_w = (double) (alloc.width - pad * 2);
++    double avail_h = (double) (alloc.height - pad * 2);
++    if (avail_w <= 1 || avail_h <= 1) {
++        return FALSE;
++    }
++
++    int pw = gdk_pixbuf_get_width (pane->current_pixbuf);
++    int ph = gdk_pixbuf_get_height (pane->current_pixbuf);
++    if (pw <= 0 || ph <= 0) {
++        return FALSE;
++    }
++
++    double scale = MIN (avail_w / (double) pw, avail_h / (double) ph);
++    if (scale > 1.0 && pane->current_pdf == NULL) {
++        /* Never blur tiny icons/images by upscaling past 1:1 */
++        scale = 1.0;
++    }
++
++    double draw_w = pw * scale;
++    double draw_h = ph * scale;
++    double x = (alloc.width - draw_w) / 2.0;
++    double y = (alloc.height - draw_h) / 2.0;
++
++    cairo_save (cr);
++    cairo_translate (cr, x, y);
++    cairo_scale (cr, scale, scale);
++    gdk_cairo_set_source_pixbuf (cr, pane->current_pixbuf, 0, 0);
++    cairo_pattern_set_filter (cairo_get_source (cr), CAIRO_FILTER_BEST);
++    cairo_paint (cr);
++    cairo_restore (cr);
++
++    return FALSE;
++}
++
++static void
++update_pdf_controls (NemoPreviewPane *pane)
++{
++    if (pane->current_pdf != NULL && pane->current_pdf_n_pages > 1) {
++        gchar *lbl = g_strdup_printf ("Page %d / %d",
++                                      pane->current_pdf_page + 1,
++                                      pane->current_pdf_n_pages);
++        gtk_label_set_text (GTK_LABEL (pane->pdf_page_label), lbl);
++        g_free (lbl);
++        gtk_widget_set_sensitive (pane->pdf_prev_btn, pane->current_pdf_page > 0);
++        gtk_widget_set_sensitive (pane->pdf_next_btn, pane->current_pdf_page < pane->current_pdf_n_pages - 1);
++        gtk_widget_show (pane->pdf_bar);
++    } else {
++        gtk_widget_hide (pane->pdf_bar);
++    }
++}
++
++static void
++update_footer_meta (NemoPreviewPane *pane, const gchar *extra_meta)
++{
++    GString *primary = g_string_new (NULL);
++    if (pane->pending_type_desc && *pane->pending_type_desc) {
++        g_string_append (primary, pane->pending_type_desc);
++    }
++    if (pane->pending_size_str && *pane->pending_size_str) {
++        if (primary->len > 0) g_string_append (primary, "  •  ");
++        g_string_append (primary, pane->pending_size_str);
++    }
++    if (extra_meta && *extra_meta) {
++        if (primary->len > 0) g_string_append (primary, "  •  ");
++        g_string_append (primary, extra_meta);
++    }
++
++    gtk_label_set_text (GTK_LABEL (pane->meta_primary_label), primary->str);
++    g_string_free (primary, TRUE);
++
++    if (pane->pending_mtime_str && *pane->pending_mtime_str) {
++        gchar *mod = g_strdup_printf ("Modified: %s", pane->pending_mtime_str);
++        gtk_label_set_text (GTK_LABEL (pane->meta_secondary_label), mod);
++        g_free (mod);
++    } else {
++        gtk_label_set_text (GTK_LABEL (pane->meta_secondary_label), "");
++    }
++}
++
++static void
++on_preview_loaded (GObject *source_object, GAsyncResult *res, gpointer user_data)
++{
++    NemoPreviewPane *pane = NEMO_PREVIEW_PANE (user_data);
++    GError *err = NULL;
++    PreviewResult *result = g_task_propagate_pointer (G_TASK (res), &err);
++
++    if (err != NULL) {
++        g_error_free (err);
++        g_object_unref (pane);
++        return;
++    }
++
++    if (result == NULL ||
++        (pane->cancellable != NULL && g_cancellable_is_cancelled (pane->cancellable))) {
++        preview_result_free (result);
++        g_object_unref (pane);
++        return;
++    }
++
++    g_clear_object (&pane->current_pixbuf);
++    g_clear_object (&pane->current_pdf);
++    pane->current_pdf_page = 0;
++    pane->current_pdf_n_pages = 0;
++
++    switch (result->kind) {
++    case PREVIEW_KIND_IMAGE:
++        pane->current_pixbuf = g_object_ref (result->pixbuf);
++        update_pdf_controls (pane);
++        gtk_stack_set_visible_child_name (GTK_STACK (pane->stack), "image");
++        gtk_widget_queue_draw (pane->image_area);
++        update_footer_meta (pane, result->extra_meta);
++        break;
++
++    case PREVIEW_KIND_PDF:
++        pane->current_pixbuf = g_object_ref (result->pixbuf);
++        pane->current_pdf = g_object_ref (result->pdf_doc);
++        pane->current_pdf_page = result->pdf_page;
++        pane->current_pdf_n_pages = result->pdf_n_pages;
++        update_pdf_controls (pane);
++        gtk_stack_set_visible_child_name (GTK_STACK (pane->stack), "image");
++        gtk_widget_queue_draw (pane->image_area);
++        update_footer_meta (pane, result->extra_meta);
++        break;
++
++    case PREVIEW_KIND_TEXT: {
++        GtkTextBuffer *tb = gtk_text_view_get_buffer (GTK_TEXT_VIEW (pane->text_view));
++        gtk_text_buffer_set_text (tb, result->text ? result->text : "", -1);
++        gtk_stack_set_visible_child_name (GTK_STACK (pane->stack), "text");
++        update_footer_meta (pane, result->extra_meta);
++        break;
++    }
++
++    case PREVIEW_KIND_ICON:
++    case PREVIEW_KIND_EMPTY:
++    default:
++        if (pane->pending_gicon != NULL) {
++            gtk_image_set_from_gicon (GTK_IMAGE (pane->empty_icon),
++                                      pane->pending_gicon,
++                                      GTK_ICON_SIZE_DIALOG);
++            gtk_image_set_pixel_size (GTK_IMAGE (pane->empty_icon), 72);
++        } else {
++            gtk_image_set_from_icon_name (GTK_IMAGE (pane->empty_icon),
++                                          "text-x-generic",
++                                          GTK_ICON_SIZE_DIALOG);
++            gtk_image_set_pixel_size (GTK_IMAGE (pane->empty_icon), 72);
++        }
++        gtk_label_set_text (GTK_LABEL (pane->empty_label),
++                            pane->pending_is_dir ? "Folder" : "No preview available");
++        gtk_stack_set_visible_child_name (GTK_STACK (pane->stack), "empty");
++        update_footer_meta (pane, NULL);
++        break;
++    }
++
++    preview_result_free (result);
++    g_object_unref (pane);
++    (void) source_object;
++}
++
++static void
++start_async_load (NemoPreviewPane *pane)
++{
++    if (pane->cancellable != NULL) {
++        g_cancellable_cancel (pane->cancellable);
++        g_clear_object (&pane->cancellable);
++    }
++
++    if (pane->selection_count == 0) {
++        g_clear_object (&pane->current_pixbuf);
++        g_clear_object (&pane->current_pdf);
++        gtk_label_set_text (GTK_LABEL (pane->title_label), "Preview");
++        gtk_image_set_from_icon_name (GTK_IMAGE (pane->empty_icon),
++                                      "document-open-symbolic",
++                                      GTK_ICON_SIZE_DIALOG);
++        gtk_image_set_pixel_size (GTK_IMAGE (pane->empty_icon), 48);
++        gtk_label_set_text (GTK_LABEL (pane->empty_label), "Select a file to preview");
++        gtk_label_set_text (GTK_LABEL (pane->meta_primary_label), "");
++        gtk_label_set_text (GTK_LABEL (pane->meta_secondary_label), "");
++        gtk_stack_set_visible_child_name (GTK_STACK (pane->stack), "empty");
++        return;
++    }
++
++    if (pane->selection_count > 1) {
++        g_clear_object (&pane->current_pixbuf);
++        g_clear_object (&pane->current_pdf);
++        gchar *title = g_strdup_printf ("%u items selected", pane->selection_count);
++        gtk_label_set_text (GTK_LABEL (pane->title_label), title);
++        gtk_image_set_from_icon_name (GTK_IMAGE (pane->empty_icon),
++                                      "edit-select-all-symbolic",
++                                      GTK_ICON_SIZE_DIALOG);
++        gtk_image_set_pixel_size (GTK_IMAGE (pane->empty_icon), 48);
++        gtk_label_set_text (GTK_LABEL (pane->empty_label), title);
++        g_free (title);
++        gtk_label_set_text (GTK_LABEL (pane->meta_primary_label), "");
++        gtk_label_set_text (GTK_LABEL (pane->meta_secondary_label), "");
++        gtk_stack_set_visible_child_name (GTK_STACK (pane->stack), "empty");
++        return;
++    }
++
++    gtk_label_set_text (GTK_LABEL (pane->title_label),
++                        pane->pending_name ? pane->pending_name : "");
++
++    if (pane->pending_is_dir || pane->pending_path == NULL) {
++        g_clear_object (&pane->current_pixbuf);
++        g_clear_object (&pane->current_pdf);
++        if (pane->pending_gicon != NULL) {
++            gtk_image_set_from_gicon (GTK_IMAGE (pane->empty_icon),
++                                      pane->pending_gicon,
++                                      GTK_ICON_SIZE_DIALOG);
++            gtk_image_set_pixel_size (GTK_IMAGE (pane->empty_icon), 72);
++        }
++        gtk_label_set_text (GTK_LABEL (pane->empty_label),
++                            pane->pending_is_dir ? "Folder" : "Remote item");
++        update_footer_meta (pane, NULL);
++        gtk_stack_set_visible_child_name (GTK_STACK (pane->stack), "empty");
++        return;
++    }
++
++    g_free (pane->current_uri);
++    pane->current_uri = g_strdup (pane->pending_uri);
++
++    pane->cancellable = g_cancellable_new ();
++
++    PreviewRequest *req = g_new0 (PreviewRequest, 1);
++    req->uri = g_strdup (pane->pending_uri);
++    req->path = g_strdup (pane->pending_path);
++    req->mime_type = g_strdup (pane->pending_mime);
++    req->display_name = g_strdup (pane->pending_name);
++    req->pdf_page = 0;
++
++    GTask *task = g_task_new (pane, pane->cancellable, on_preview_loaded, g_object_ref (pane));
++    g_task_set_task_data (task, req, preview_request_free);
++    g_task_run_in_thread (task, load_preview_thread);
++    g_object_unref (task);
++}
++
++static gboolean
++debounce_timeout_cb (gpointer user_data)
++{
++    NemoPreviewPane *pane = NEMO_PREVIEW_PANE (user_data);
++    pane->debounce_id = 0;
++    if (pane->active) {
++        start_async_load (pane);
++    }
++    return G_SOURCE_REMOVE;
++}
++
++static void
++step_pdf_page (NemoPreviewPane *pane, gint delta)
++{
++    if (pane->current_pdf == NULL) {
++        return;
++    }
++    gint target = CLAMP (pane->current_pdf_page + delta, 0, pane->current_pdf_n_pages - 1);
++    if (target == pane->current_pdf_page) {
++        return;
++    }
++
++    GdkPixbuf *pb = render_pdf_page_to_pixbuf (pane->current_pdf, target, 900);
++    if (pb != NULL) {
++        g_clear_object (&pane->current_pixbuf);
++        pane->current_pixbuf = pb;
++        pane->current_pdf_page = target;
++        update_pdf_controls (pane);
++        gtk_widget_queue_draw (pane->image_area);
++    }
++}
++
++static void
++on_pdf_prev_clicked (GtkButton *btn G_GNUC_UNUSED, gpointer user_data)
++{
++    step_pdf_page (NEMO_PREVIEW_PANE (user_data), -1);
++}
++
++static void
++on_pdf_next_clicked (GtkButton *btn G_GNUC_UNUSED, gpointer user_data)
++{
++    step_pdf_page (NEMO_PREVIEW_PANE (user_data), 1);
++}
++
++static void
++on_close_clicked (GtkButton *btn G_GNUC_UNUSED, gpointer user_data)
++{
++    g_signal_emit (user_data, signals[SIGNAL_CLOSE_REQUESTED], 0);
++}
++
++/* ---- Public API --------------------------------------------------------- */
++
++void
++nemo_preview_pane_clear (NemoPreviewPane *pane)
++{
++    g_return_if_fail (NEMO_IS_PREVIEW_PANE (pane));
++    nemo_preview_pane_set_selection (pane, NULL);
++}
++
++void
++nemo_preview_pane_set_active (NemoPreviewPane *pane, gboolean active)
++{
++    g_return_if_fail (NEMO_IS_PREVIEW_PANE (pane));
++    if (pane->active == active) {
++        return;
++    }
++    pane->active = active;
++    if (active) {
++        start_async_load (pane);
++    } else if (pane->cancellable != NULL) {
++        g_cancellable_cancel (pane->cancellable);
++        g_clear_object (&pane->cancellable);
++    }
++}
++
++void
++nemo_preview_pane_set_selection (NemoPreviewPane *pane, GList *selection)
++{
++    g_return_if_fail (NEMO_IS_PREVIEW_PANE (pane));
++
++    if (pane->debounce_id != 0) {
++        g_source_remove (pane->debounce_id);
++        pane->debounce_id = 0;
++    }
++
++    guint count = g_list_length (selection);
++    pane->selection_count = count;
++
++    g_clear_pointer (&pane->pending_uri, g_free);
++    g_clear_pointer (&pane->pending_path, g_free);
++    g_clear_pointer (&pane->pending_mime, g_free);
++    g_clear_pointer (&pane->pending_name, g_free);
++    g_clear_pointer (&pane->pending_type_desc, g_free);
++    g_clear_pointer (&pane->pending_size_str, g_free);
++    g_clear_pointer (&pane->pending_mtime_str, g_free);
++    g_clear_object (&pane->pending_gicon);
++    pane->pending_is_dir = FALSE;
++
++    if (count == 1 && selection != NULL && NEMO_IS_FILE (selection->data)) {
++        NemoFile *file = NEMO_FILE (selection->data);
++        pane->pending_uri = nemo_file_get_uri (file);
++        GFile *loc = nemo_file_get_location (file);
++        if (loc != NULL) {
++            pane->pending_path = g_file_get_path (loc);
++            g_object_unref (loc);
++        }
++        pane->pending_mime = nemo_file_get_mime_type (file);
++        pane->pending_name = nemo_file_get_display_name (file);
++        pane->pending_type_desc = nemo_file_get_string_attribute (file, "type");
++        pane->pending_size_str = nemo_file_get_string_attribute (file, "size");
++        pane->pending_mtime_str = nemo_file_get_string_attribute (file, "date_modified");
++        pane->pending_is_dir = nemo_file_is_directory (file);
++        pane->pending_gicon = nemo_file_get_gicon (file, NEMO_FILE_ICON_FLAGS_NONE);
++    }
++
++    if (!pane->active) {
++        return;
++    }
++
++    pane->debounce_id = g_timeout_add (PREVIEW_DEBOUNCE_MS, debounce_timeout_cb, pane);
++}
++
++/* ---- GObject lifecycle -------------------------------------------------- */
++
++static void
++nemo_preview_pane_dispose (GObject *object)
++{
++    NemoPreviewPane *pane = NEMO_PREVIEW_PANE (object);
++
++    if (pane->debounce_id != 0) {
++        g_source_remove (pane->debounce_id);
++        pane->debounce_id = 0;
++    }
++    if (pane->cancellable != NULL) {
++        g_cancellable_cancel (pane->cancellable);
++        g_clear_object (&pane->cancellable);
++    }
++
++    g_clear_object (&pane->current_pixbuf);
++    g_clear_object (&pane->current_pdf);
++    g_clear_object (&pane->pending_gicon);
++
++    g_clear_pointer (&pane->current_uri, g_free);
++    g_clear_pointer (&pane->pending_uri, g_free);
++    g_clear_pointer (&pane->pending_path, g_free);
++    g_clear_pointer (&pane->pending_mime, g_free);
++    g_clear_pointer (&pane->pending_name, g_free);
++    g_clear_pointer (&pane->pending_type_desc, g_free);
++    g_clear_pointer (&pane->pending_size_str, g_free);
++    g_clear_pointer (&pane->pending_mtime_str, g_free);
++
++    G_OBJECT_CLASS (nemo_preview_pane_parent_class)->dispose (object);
++}
++
++static void
++nemo_preview_pane_init (NemoPreviewPane *pane)
++{
++    gtk_orientable_set_orientation (GTK_ORIENTABLE (pane), GTK_ORIENTATION_VERTICAL);
++    gtk_widget_set_size_request (GTK_WIDGET (pane), 220, -1);
++
++    /* Subtle styling that respects the user's active GTK theme */
++    GtkCssProvider *css = gtk_css_provider_new ();
++    gtk_css_provider_load_from_data (css,
++        ".nemo-preview-pane-title { font-weight: 600; font-size: 105%; }\n"
++        ".nemo-preview-pane-meta { opacity: 0.72; font-size: 90%; }\n"
++        ".nemo-preview-pane-text { font-family: monospace; font-size: 92%; }\n",
++        -1, NULL);
++    gtk_style_context_add_provider_for_screen (gdk_screen_get_default (),
++                                               GTK_STYLE_PROVIDER (css),
++                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
++    g_object_unref (css);
++
++    /* Header bar */
++    GtkWidget *header = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
++    gtk_container_set_border_width (GTK_CONTAINER (header), 8);
++
++    pane->title_label = gtk_label_new ("Preview");
++    gtk_label_set_xalign (GTK_LABEL (pane->title_label), 0.0);
++    gtk_label_set_ellipsize (GTK_LABEL (pane->title_label), PANGO_ELLIPSIZE_MIDDLE);
++    gtk_style_context_add_class (gtk_widget_get_style_context (pane->title_label),
++                                 "nemo-preview-pane-title");
++    gtk_box_pack_start (GTK_BOX (header), pane->title_label, TRUE, TRUE, 0);
++
++    pane->close_button = gtk_button_new_from_icon_name ("window-close-symbolic",
++                                                        GTK_ICON_SIZE_MENU);
++    gtk_button_set_relief (GTK_BUTTON (pane->close_button), GTK_RELIEF_NONE);
++    gtk_widget_set_tooltip_text (pane->close_button, "Hide Preview Pane (Alt+P)");
++    g_signal_connect (pane->close_button, "clicked", G_CALLBACK (on_close_clicked), pane);
++    gtk_box_pack_end (GTK_BOX (header), pane->close_button, FALSE, FALSE, 0);
++
++    gtk_box_pack_start (GTK_BOX (pane), header, FALSE, FALSE, 0);
++    gtk_box_pack_start (GTK_BOX (pane), gtk_separator_new (GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 0);
++
++    /* Main content stack */
++    pane->stack = gtk_stack_new ();
++    gtk_stack_set_transition_type (GTK_STACK (pane->stack), GTK_STACK_TRANSITION_TYPE_NONE);
++    gtk_box_pack_start (GTK_BOX (pane), pane->stack, TRUE, TRUE, 0);
++
++    /* Page 1: Empty / Icon placeholder */
++    GtkWidget *empty_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
++    gtk_widget_set_valign (empty_box, GTK_ALIGN_CENTER);
++    gtk_widget_set_halign (empty_box, GTK_ALIGN_CENTER);
++    gtk_container_set_border_width (GTK_CONTAINER (empty_box), 16);
++
++    pane->empty_icon = gtk_image_new_from_icon_name ("document-open-symbolic", GTK_ICON_SIZE_DIALOG);
++    gtk_image_set_pixel_size (GTK_IMAGE (pane->empty_icon), 48);
++    pane->empty_label = gtk_label_new ("Select a file to preview");
++    gtk_style_context_add_class (gtk_widget_get_style_context (pane->empty_label),
++                                 "nemo-preview-pane-meta");
++    gtk_box_pack_start (GTK_BOX (empty_box), pane->empty_icon, FALSE, FALSE, 0);
++    gtk_box_pack_start (GTK_BOX (empty_box), pane->empty_label, FALSE, FALSE, 0);
++    gtk_stack_add_named (GTK_STACK (pane->stack), empty_box, "empty");
++
++    /* Page 2: Image / PDF preview + optional PDF page controls */
++    GtkWidget *img_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);
++    pane->image_area = gtk_drawing_area_new ();
++    g_signal_connect (pane->image_area, "draw", G_CALLBACK (on_image_area_draw), pane);
++    gtk_box_pack_start (GTK_BOX (img_box), pane->image_area, TRUE, TRUE, 0);
++
++    pane->pdf_bar = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
++    gtk_widget_set_halign (pane->pdf_bar, GTK_ALIGN_CENTER);
++    gtk_container_set_border_width (GTK_CONTAINER (pane->pdf_bar), 4);
++    pane->pdf_prev_btn = gtk_button_new_from_icon_name ("go-previous-symbolic", GTK_ICON_SIZE_MENU);
++    pane->pdf_page_label = gtk_label_new ("Page 1 / 1");
++    pane->pdf_next_btn = gtk_button_new_from_icon_name ("go-next-symbolic", GTK_ICON_SIZE_MENU);
++    g_signal_connect (pane->pdf_prev_btn, "clicked", G_CALLBACK (on_pdf_prev_clicked), pane);
++    g_signal_connect (pane->pdf_next_btn, "clicked", G_CALLBACK (on_pdf_next_clicked), pane);
++    gtk_box_pack_start (GTK_BOX (pane->pdf_bar), pane->pdf_prev_btn, FALSE, FALSE, 0);
++    gtk_box_pack_start (GTK_BOX (pane->pdf_bar), pane->pdf_page_label, FALSE, FALSE, 6);
++    gtk_box_pack_start (GTK_BOX (pane->pdf_bar), pane->pdf_next_btn, FALSE, FALSE, 0);
++    gtk_box_pack_end (GTK_BOX (img_box), pane->pdf_bar, FALSE, FALSE, 0);
++    gtk_stack_add_named (GTK_STACK (pane->stack), img_box, "image");
++
++    /* Page 3: Scrollable text / code / archive contents */
++    GtkWidget *scroll = gtk_scrolled_window_new (NULL, NULL);
++    gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroll),
++                                    GTK_POLICY_AUTOMATIC,
++                                    GTK_POLICY_AUTOMATIC);
++    pane->text_view = gtk_text_view_new ();
++    gtk_text_view_set_editable (GTK_TEXT_VIEW (pane->text_view), FALSE);
++    gtk_text_view_set_cursor_visible (GTK_TEXT_VIEW (pane->text_view), FALSE);
++    gtk_text_view_set_wrap_mode (GTK_TEXT_VIEW (pane->text_view), GTK_WRAP_WORD_CHAR);
++    gtk_text_view_set_left_margin (GTK_TEXT_VIEW (pane->text_view), 10);
++    gtk_text_view_set_right_margin (GTK_TEXT_VIEW (pane->text_view), 10);
++    gtk_text_view_set_top_margin (GTK_TEXT_VIEW (pane->text_view), 8);
++    gtk_text_view_set_bottom_margin (GTK_TEXT_VIEW (pane->text_view), 8);
++    gtk_style_context_add_class (gtk_widget_get_style_context (pane->text_view),
++                                 "nemo-preview-pane-text");
++    gtk_container_add (GTK_CONTAINER (scroll), pane->text_view);
++    gtk_stack_add_named (GTK_STACK (pane->stack), scroll, "text");
++
++    /* Footer metadata */
++    gtk_box_pack_start (GTK_BOX (pane), gtk_separator_new (GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 0);
++    GtkWidget *footer = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
++    gtk_container_set_border_width (GTK_CONTAINER (footer), 8);
++
++    pane->meta_primary_label = gtk_label_new ("");
++    gtk_label_set_xalign (GTK_LABEL (pane->meta_primary_label), 0.0);
++    gtk_label_set_ellipsize (GTK_LABEL (pane->meta_primary_label), PANGO_ELLIPSIZE_END);
++    gtk_style_context_add_class (gtk_widget_get_style_context (pane->meta_primary_label),
++                                 "nemo-preview-pane-meta");
++
++    pane->meta_secondary_label = gtk_label_new ("");
++    gtk_label_set_xalign (GTK_LABEL (pane->meta_secondary_label), 0.0);
++    gtk_label_set_ellipsize (GTK_LABEL (pane->meta_secondary_label), PANGO_ELLIPSIZE_END);
++    gtk_style_context_add_class (gtk_widget_get_style_context (pane->meta_secondary_label),
++                                 "nemo-preview-pane-meta");
++
++    gtk_box_pack_start (GTK_BOX (footer), pane->meta_primary_label, FALSE, FALSE, 0);
++    gtk_box_pack_start (GTK_BOX (footer), pane->meta_secondary_label, FALSE, FALSE, 0);
++    gtk_box_pack_start (GTK_BOX (pane), footer, FALSE, FALSE, 0);
++
++    gtk_widget_show_all (GTK_WIDGET (pane));
++    gtk_widget_hide (pane->pdf_bar);
++    gtk_stack_set_visible_child_name (GTK_STACK (pane->stack), "empty");
++}
++
++static void
++nemo_preview_pane_class_init (NemoPreviewPaneClass *klass)
++{
++    GObjectClass *object_class = G_OBJECT_CLASS (klass);
++    object_class->dispose = nemo_preview_pane_dispose;
++
++    signals[SIGNAL_CLOSE_REQUESTED] =
++        g_signal_new ("close-requested",
++                      G_TYPE_FROM_CLASS (klass),
++                      G_SIGNAL_RUN_LAST,
++                      0,
++                      NULL, NULL, NULL,
++                      G_TYPE_NONE, 0);
++}
++
++GtkWidget *
++nemo_preview_pane_new (void)
++{
++    return g_object_new (NEMO_TYPE_PREVIEW_PANE, NULL);
++}
+diff --git i/src/nemo-preview-pane.h w/src/nemo-preview-pane.h
+new file mode 100644
+index 0000000..d97ec44
+--- /dev/null
++++ w/src/nemo-preview-pane.h
+@@ -0,0 +1,36 @@
++/* -*- Mode: C; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 8 -*- */
++/*
++ * OVRIN Native Docked Preview Pane for Nemo
++ * Supports images (GdkPixbuf + glycin fallback), PDFs (poppler-glib with
++ * page navigation), Office docs (gsf-office-thumbnailer), videos
++ * (ffmpegthumbnailer), text/code/markdown files, and archive/.var listings
++ * (libarchive, read-only).
++ */
++
++#ifndef NEMO_PREVIEW_PANE_H
++#define NEMO_PREVIEW_PANE_H
++
++#include <gtk/gtk.h>
++#include <libnemo-private/nemo-file.h>
++
++G_BEGIN_DECLS
++
++#define NEMO_TYPE_PREVIEW_PANE (nemo_preview_pane_get_type ())
++G_DECLARE_FINAL_TYPE (NemoPreviewPane, nemo_preview_pane, NEMO, PREVIEW_PANE, GtkBox)
++
++GtkWidget *nemo_preview_pane_new              (void);
++void       nemo_preview_pane_set_selection    (NemoPreviewPane *pane,
++                                               GList           *selection);
++void       nemo_preview_pane_clear            (NemoPreviewPane *pane);
++void       nemo_preview_pane_set_active       (NemoPreviewPane *pane,
++                                               gboolean         active);
++
++/* Lightweight state persistence in ~/.config/nemo/preview-pane.ini */
++gboolean   nemo_preview_pane_load_visible     (void);
++void       nemo_preview_pane_save_visible     (gboolean         visible);
++gint       nemo_preview_pane_load_width       (void);
++void       nemo_preview_pane_save_width       (gint             width);
++
++G_END_DECLS
++
++#endif /* NEMO_PREVIEW_PANE_H */
+diff --git i/src/nemo-view.c w/src/nemo-view.c
+index e0170fc..299d39e 100644
+--- i/src/nemo-view.c
++++ w/src/nemo-view.c
+@@ -10354,6 +10354,10 @@ nemo_view_notify_selection_changed (NemoView *view)
+ 	DEBUG_FILES (selection, "Selection changed in window %p", window);
+     nemo_file_list_free (selection);
+ 
++	if (window != NULL && NEMO_IS_WINDOW (window)) {
++		nemo_window_sync_preview_pane (NEMO_WINDOW (window));
++	}
++
+ 	view->details->selection_was_removed = FALSE;
+ 
+ 	if (!view->details->selection_change_is_due_to_shell) {
+diff --git i/src/nemo-window-menus.c w/src/nemo-window-menus.c
+index 46f10b8..69ac868 100644
+--- i/src/nemo-window-menus.c
++++ w/src/nemo-window-menus.c
+@@ -662,6 +662,24 @@ action_split_view_callback (GtkAction *action,
+     nemo_window_update_show_hide_ui_elements (window);
+ }
+ 
++static void
++action_preview_pane_callback (GtkAction *action,
++                              gpointer   user_data)
++{
++	NemoWindow *window;
++	gboolean is_active;
++
++	if (NEMO_IS_DESKTOP_WINDOW (user_data)) {
++		return;
++	}
++
++	window = NEMO_WINDOW (user_data);
++	is_active = gtk_toggle_action_get_active (GTK_TOGGLE_ACTION (action));
++	if (is_active != nemo_window_get_preview_pane_visible (window)) {
++		nemo_window_set_preview_pane_visible (window, is_active);
++	}
++}
++
+ static void
+ sidebar_radio_entry_changed_cb (GtkAction *action,
+                 GtkRadioAction *current,
+@@ -1574,6 +1592,11 @@ static const GtkToggleActionEntry main_toggle_entries[] = {
+   /* tooltip */              N_("Open an extra folder view side-by-side"),
+                              G_CALLBACK (action_split_view_callback),
+   /* is_active */            FALSE },
++  /* name, stock id */     { NEMO_ACTION_SHOW_HIDE_PREVIEW_PANE, NULL,
++  /* label, accelerator */   N_("_Preview Pane"), "<alt>p",
++  /* tooltip */              N_("Toggle the right-side file preview pane"),
++                             G_CALLBACK (action_preview_pane_callback),
++  /* is_active */            TRUE },
+     /* name, stock id */         { NEMO_ACTION_SHOW_THUMBNAILS, NULL,
+   /* label, accelerator */       N_("Show _Thumbnails"), NULL,
+   /* tooltip */                  N_("Toggle the display of thumbnails in the current directory"),
+diff --git i/src/nemo-window-private.h w/src/nemo-window-private.h
+index b8f8e04..4d4c7d3 100644
+--- i/src/nemo-window-private.h
++++ w/src/nemo-window-private.h
+@@ -95,6 +95,12 @@ struct NemoWindowDetails
+         /* split view */
+         GtkWidget *split_view_hpane;
+ 
++        /* OVRIN docked right-side preview pane */
++        GtkWidget *preview_paned;
++        GtkWidget *preview_pane;
++        gboolean show_preview_pane;
++        gint preview_pane_width;
++
+         // A closed pane's location, valid until the remaining pane
+         // location changes.
+         GFile *secondary_pane_last_location;
+diff --git i/src/nemo-window.c w/src/nemo-window.c
+index a9e502d..9a6dd14 100644
+--- i/src/nemo-window.c
++++ w/src/nemo-window.c
+@@ -39,6 +39,7 @@
+ #include "nemo-mime-actions.h"
+ #include "nemo-notebook.h"
+ #include "nemo-places-sidebar.h"
++#include "nemo-preview-pane.h"
+ #include "nemo-tree-sidebar.h"
+ #include "nemo-view-factory.h"
+ #include "nemo-window-manage-views.h"
+@@ -697,11 +698,23 @@ nemo_window_constructed (GObject *self)
+ 			 TRUE, FALSE);
+ 	gtk_widget_show (vbox);
+ 
++	GtkWidget *preview_paned;
++
++	preview_paned = gtk_paned_new (GTK_ORIENTATION_HORIZONTAL);
++	gtk_box_pack_start (GTK_BOX (vbox), preview_paned, TRUE, TRUE, 0);
++	gtk_widget_show (preview_paned);
++	window->details->preview_paned = preview_paned;
++
+ 	hpaned = gtk_paned_new (GTK_ORIENTATION_HORIZONTAL);
+-	gtk_box_pack_start (GTK_BOX (vbox), hpaned, TRUE, TRUE, 0);
++	gtk_paned_pack1 (GTK_PANED (preview_paned), hpaned, TRUE, FALSE);
+ 	gtk_widget_show (hpaned);
+ 	window->details->split_view_hpane = hpaned;
+ 
++	window->details->preview_pane = nemo_preview_pane_new ();
++	window->details->preview_pane_width = nemo_preview_pane_load_width ();
++	gtk_paned_pack2 (GTK_PANED (preview_paned), window->details->preview_pane, FALSE, FALSE);
++	gtk_widget_hide (window->details->preview_pane);
++
+ 	pane = nemo_window_pane_new (window);
+ 	window->details->panes = g_list_prepend (window->details->panes, pane);
+ 
+@@ -759,6 +772,10 @@ nemo_window_constructed (GObject *self)
+         !window->details->disable_chrome)
+         nemo_window_split_view_on (window);
+ 
++    if (!window->details->disable_chrome && !NEMO_IS_DESKTOP_WINDOW (window)) {
++        nemo_window_set_preview_pane_visible (window, nemo_preview_pane_load_visible ());
++    }
++
+     g_signal_connect_swapped (GTK_WINDOW (window),
+                               "notify::scale-factor",
+                               G_CALLBACK (nemo_window_reload),
+@@ -1117,6 +1134,8 @@ nemo_window_set_active_slot (NemoWindow *window, NemoWindowSlot *new_slot)
+ 		/* inform slot & view */
+                 g_signal_emit_by_name (new_slot, "active");
+ 	}
++
++	nemo_window_sync_preview_pane (window);
+ }
+ 
+ static void
+@@ -2397,6 +2416,121 @@ nemo_window_set_ignore_meta_sort_direction (NemoWindow *window, gint direction)
+     window->details->ignore_meta_sort_direction = direction;
+ }
+ 
++static void
++preview_pane_close_requested_cb (NemoPreviewPane *pane G_GNUC_UNUSED,
++                                 NemoWindow      *window)
++{
++    nemo_window_set_preview_pane_visible (window, FALSE);
++}
++
++static void
++preview_pane_size_allocate_cb (GtkWidget     *widget,
++                               GtkAllocation *allocation,
++                               NemoWindow    *window)
++{
++    if (window->details->show_preview_pane && allocation->width >= 220 && allocation->width <= 900) {
++        if (allocation->width != window->details->preview_pane_width) {
++            window->details->preview_pane_width = allocation->width;
++            nemo_preview_pane_save_width (allocation->width);
++        }
++    }
++}
++
++static gboolean
++preview_paned_apply_width_idle (gpointer user_data)
++{
++    NemoWindow *window = NEMO_WINDOW (user_data);
++    if (window->details->show_preview_pane && window->details->preview_paned != NULL) {
++        GtkAllocation alloc;
++        gtk_widget_get_allocation (window->details->preview_paned, &alloc);
++        gint desired = window->details->preview_pane_width;
++        if (desired < 220 || desired > 900) {
++            desired = 380;
++        }
++        if (alloc.width > desired + 240) {
++            gtk_paned_set_position (GTK_PANED (window->details->preview_paned),
++                                    alloc.width - desired);
++        }
++    }
++    g_object_unref (window);
++    return G_SOURCE_REMOVE;
++}
++
++void
++nemo_window_sync_preview_pane (NemoWindow *window)
++{
++    g_return_if_fail (NEMO_IS_WINDOW (window));
++
++    if (window->details->preview_pane == NULL ||
++        window->details->disable_chrome ||
++        NEMO_IS_DESKTOP_WINDOW (window)) {
++        return;
++    }
++
++    NemoWindowSlot *slot = nemo_window_get_active_slot (window);
++    if (slot == NULL || slot->content_view == NULL) {
++        nemo_preview_pane_clear (NEMO_PREVIEW_PANE (window->details->preview_pane));
++        return;
++    }
++
++    GList *selection = nemo_view_get_selection (slot->content_view);
++    nemo_preview_pane_set_selection (NEMO_PREVIEW_PANE (window->details->preview_pane), selection);
++    nemo_file_list_free (selection);
++}
++
++gboolean
++nemo_window_get_preview_pane_visible (NemoWindow *window)
++{
++    g_return_val_if_fail (NEMO_IS_WINDOW (window), FALSE);
++    return window->details->show_preview_pane;
++}
++
++void
++nemo_window_set_preview_pane_visible (NemoWindow *window, gboolean visible)
++{
++    g_return_if_fail (NEMO_IS_WINDOW (window));
++
++    if (window->details->preview_pane == NULL ||
++        window->details->disable_chrome ||
++        NEMO_IS_DESKTOP_WINDOW (window)) {
++        return;
++    }
++
++    static gboolean signals_connected_key = FALSE;
++    (void) signals_connected_key;
++    if (!g_object_get_data (G_OBJECT (window->details->preview_pane), "ovrin-signals")) {
++        g_object_set_data (G_OBJECT (window->details->preview_pane), "ovrin-signals", GINT_TO_POINTER (1));
++        g_signal_connect (window->details->preview_pane, "close-requested",
++                          G_CALLBACK (preview_pane_close_requested_cb), window);
++        g_signal_connect (window->details->preview_pane, "size-allocate",
++                          G_CALLBACK (preview_pane_size_allocate_cb), window);
++    }
++
++    window->details->show_preview_pane = visible;
++    nemo_preview_pane_save_visible (visible);
++
++    if (visible) {
++        gtk_widget_show (window->details->preview_pane);
++        nemo_preview_pane_set_active (NEMO_PREVIEW_PANE (window->details->preview_pane), TRUE);
++        g_idle_add (preview_paned_apply_width_idle, g_object_ref (window));
++        nemo_window_sync_preview_pane (window);
++    } else {
++        nemo_preview_pane_set_active (NEMO_PREVIEW_PANE (window->details->preview_pane), FALSE);
++        gtk_widget_hide (window->details->preview_pane);
++    }
++
++    GtkActionGroup *action_group = nemo_window_get_main_action_group (window);
++    if (action_group != NULL) {
++        GtkAction *action = gtk_action_group_get_action (action_group,
++                                                         NEMO_ACTION_SHOW_HIDE_PREVIEW_PANE);
++        if (action != NULL) {
++            gtk_action_block_activate (action);
++            gtk_toggle_action_set_active (GTK_TOGGLE_ACTION (action), visible);
++            gtk_action_unblock_activate (action);
++        }
++    }
++}
++
+ NemoWindowOpenFlags
+ nemo_event_get_window_open_flags (void)
+ {
+diff --git i/src/nemo-window.h w/src/nemo-window.h
+index bb6a4d0..4df9fda 100644
+--- i/src/nemo-window.h
++++ w/src/nemo-window.h
+@@ -157,6 +157,11 @@ void     nemo_window_split_view_on        (NemoWindow *window);
+ void     nemo_window_split_view_off       (NemoWindow *window);
+ gboolean nemo_window_split_view_showing   (NemoWindow *window);
+ 
++void     nemo_window_set_preview_pane_visible (NemoWindow *window,
++                                               gboolean    visible);
++gboolean nemo_window_get_preview_pane_visible (NemoWindow *window);
++void     nemo_window_sync_preview_pane        (NemoWindow *window);
++
+ gboolean nemo_window_disable_chrome_mapping (GValue *value,
+                                                  GVariant *variant,
+                                                  gpointer user_data);

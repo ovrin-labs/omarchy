@@ -1,0 +1,64 @@
+# Maintainer: OVRIN Labs <contributing@ovrinlabs.ca>
+pkgname=nemo-ovrin
+pkgver=6.6.4
+pkgrel=1
+pkgdesc="Cinnamon file manager (Nemo) with OVRIN docked Preview Pane, Tab sequential rename, and exact MIME type grouping"
+arch=('x86_64' 'aarch64')
+url="https://github.com/linuxmint/nemo"
+license=('GPL-2.0-or-later')
+depends=(
+  'cinnamon-desktop'
+  'dconf'
+  'exempi'
+  'gvfs'
+  'libarchive'
+  'libexif'
+  'libgsf'
+  'libnotify'
+  'libxml2'
+  'poppler-glib'
+  'xapp'
+)
+makedepends=(
+  'git'
+  'glib2-devel'
+  'gobject-introspection'
+  'intltool'
+  'meson'
+  'ninja'
+)
+optdepends=(
+  'cinnamon-translations: i18n'
+  'ffmpegthumbnailer: support for video thumbnails and preview pane'
+  'file-roller: archive manager'
+  'nemo-fileroller: archive context menu integration'
+  'p7zip: 7z archive support'
+)
+provides=("nemo=${pkgver}")
+conflicts=('nemo')
+source=(
+  "nemo-${pkgver}.tar.gz::https://github.com/linuxmint/nemo/archive/refs/tags/${pkgver}.tar.gz"
+  "ovrin-nemo-6.6.4.patch"
+)
+sha256sums=('SKIP' 'SKIP')
+
+prepare() {
+  cd "nemo-${pkgver}"
+  patch -Np1 -i "${srcdir}/ovrin-nemo-6.6.4.patch"
+}
+
+build() {
+  arch-meson "nemo-${pkgver}" build \
+    --libexecdir=lib/nemo \
+    -Ddocs=false \
+    -Ddesktop=true \
+    -Dempty_view=false \
+    -Dexif=true \
+    -Dxmp=true \
+    -Dselinux=false
+  meson compile -C build
+}
+
+package() {
+  meson install -C build --destdir "${pkgdir}"
+}

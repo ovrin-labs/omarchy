@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+
+# omarchy:summary=Initialize the OVRIN institutional namespace skeleton and canon folder icons
+# omarchy:args=[--root <dir>] [--skip-env]
+
+set -euo pipefail
+
+ROOT_DIR="$HOME"
+SKIP_ENV=0
+
+while (( $# > 0 )); do
+  case "$1" in
+    --root)
+      ROOT_DIR="${2:?--root requires a directory}"
+      shift 2
+      ;;
+    --skip-env)
+      SKIP_ENV=1
+      shift
+      ;;
+    -h|--help)
+      cat <<'USAGE'
+Usage: ovrin-namespace-init [--root <dir>] [--skip-env]
+
+Creates the 9 core numbered OVRIN institutional directories in $HOME (or --root),
+applies Yaru-yellow custom folder icons ONLY to those 9 core directories (keeping
+all other folders standard Yaru-blue), and writes clean $HOME-relative
+environment.d and uwsm env drop-ins.
+USAGE
+      exit 0
+      ;;
+    *)
+      echo "ovrin-namespace-init: unknown option: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+CANON_DIRS=(
+  00_constitution
+  01_governance
+  02_ovrin
+  03_citium
+  04_zavent
+  05_surface
+  06_memory
+  80_stratum
+  90_archive
+)
+
+YELLOW_FOLDER_ICON="/usr/share/icons/Yaru-yellow/256x256/places/folder.png"
+
+mkdir -p "$ROOT_DIR/Work" "$ROOT_DIR/Pictures/screenshots"
+
+for name in "${CANON_DIRS[@]}"; do
+  dir="$ROOT_DIR/$name"
+  mkdir -p "$dir"
+  if [[ -f $YELLOW_FOLDER_ICON ]] && command -v gio >/dev/null 2>&1; then
+    gio set -t string "$dir" metadata::custom-icon "file://${YELLOW_FOLDER_ICON}" 2>/dev/null || true
+  fi
+done
+
+if (( ! SKIP_ENV )); then
+  env_dir="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d"
+  uwsm_dir="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env.d"
+  mkdir -p "$env_dir" "$uwsm_dir"
+
+  cat >"$env_dir/10-local-bin.conf" <<'CONF'
+# Prefer user-local binaries (e.g. patched Nemo, Soliton, local launchers) over system ones.
+PATH=${HOME}/.local/bin:${PATH}
+CONF
+
+  cat >"$env_dir/omarchy-screenshot.conf" <<'CONF'
+OMARCHY_SCREENSHOT_DIR=${HOME}/Pictures/screenshots
+CONF
+
+  cat >"$env_dir/60-ovrin-namespace.conf" <<'CONF'
+# OVRIN institutional namespace paths ($HOME-relative).
+ZENO_AGENT_DIR=${HOME}/02_ovrin/zeno/.agent
+SOLITON_LLM_MANAGER=${HOME}/80_stratum/models/serve/llm.sh
+SOLITON_SKILLS_HOME=${HOME}/01_governance/skills
+SOLITON_TRACKER_CURRENT=${HOME}/06_memory/tracker/CURRENT.json
+TRACKER_DB=${HOME}/06_memory/tracker/live/store/tracker.sqlite
+ZAVENT_SHEETS_STORE=${HOME}/06_memory/tracker/live/store/tracker.sqlite
+CONF
+
+  cat >"$uwsm_dir/omarchy-screenshot" <<'CONF'
+export OMARCHY_SCREENSHOT_DIR="$HOME/Pictures/screenshots"
+CONF
+fi
+
+echo "Initialized OVRIN namespace skeleton in $ROOT_DIR (9 core numbered folders differentiated with Yaru-yellow)."
