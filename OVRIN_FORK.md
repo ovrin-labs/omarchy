@@ -12,7 +12,7 @@ First proof target: **Microsoft Surface Laptop 4 (AMD, 8 GiB RAM, 2256×1504 HiD
 - **`install/omarchy-base.packages`**:
   - **Replaced** `google-chrome` → `firefox` + `ladybird-bin`.
   - **Replaced** `folio` → `nemo`, `nemo-fileroller`, `file-roller`, `poppler-glib`, `libarchive`, `p7zip`, `libgsf`, `yaru-icon-theme`.
-  - **Added** `zed`, `alacritty`, `sqlite`.
+  - **Added** `zed`, `alacritty`, `sqlite`, `rust`.
   - **Removed bloat**: `cliamp`, `fantasi`, `flowtunes`, `hype`, `monologue`, `omacalc`, `omacut`, `omawrite`, `omarchy-themes-intros`, `omarchy-themes-loops`, `plain`, `signed`, `superwhisper-bin`, and CJK `fcitx5-*` addons (remain opt-in via Setup → Region).
 - **`default/regions/global/applications`** & **`default/hypr/bindings/regions/global.lua`**:
   - Stripped consumer/37signals/Google/social webapp launchers and hotkeys (`Basecamp`, `HEY`, `Google Contacts/Maps/Messages/Photos`, `Game Vibes`, `ChatGPT`, `Grok`, `Discord`, `Netflix`, `Spotify`, `WhatsApp Web`, `X`, `YouTube`, `Zoom`).
@@ -93,6 +93,16 @@ First proof target: **Microsoft Surface Laptop 4 (AMD, 8 GiB RAM, 2256×1504 HiD
 - **`install/hardware/microsoft/surface-laptop-4-amd.sh`**:
   - Queues `vulkan-radeon` for Radeon Vega iGPU, pairs with upstream `install/hardware/low-memory.sh` (full-RAM zstd zram + `vm.swappiness=100` on 8 GiB RAM), and records hardware notes (AMD HID-over-SPI touchscreen `MSHW0231`/`045E:0C19` — do not install Intel `iptsd`).
 - **Profiles**: `ovrin/profiles/surface-laptop-4.conf` and `ovrin/profiles/workstation-rig.conf`, applied via `bin/ovrin-bootstrap`.
+
+### 8. Core OVRIN Software Stack (`ovrin/stack.json` + `bin/ovrin-install-stack`)
+- Automatically wired into `bin/ovrin-bootstrap` (skippable with `--skip-stack`, or runnable standalone via `ovrin-install-stack [--only <ids>]`):
+  - **Soliton** (`ovrin-labs/soliton`) → `~/.local/bin/soliton`
+  - **QROC** (`ovrin-labs/qroc`) → `~/.local/bin/qroc-intake`, `~/.local/bin/qroc-run`
+  - **QREAM** (`ovrin-labs/qream`) → `~/.local/bin/qream`, `~/.local/bin/qream-install`
+  - **Lorengine** (`ovrin-labs/lorengine`) → `~/.local/bin/lorengine`, `~/.local/bin/lorengd`, `~/.local/bin/lorengine-tui`
+  - **Zeno** (`ovrin-labs/codex`, branch `ovrin`) → `~/.local/bin/zeno`, `~/.local/bin/zeno-codex`, `~/.local/bin/ovrin-codex` (also preferred by `bin/ovrin-agent` on `SUPER+SHIFT+CTRL+A`).
+- Cargo build parallelism automatically throttles to `--jobs 2` on machines with ≤ 10 GiB RAM (such as the 8 GiB Surface Laptop 4) to prevent OOM kills during release builds.
+- Zetl and Zerde are intentionally deferred from the default stack manifest for rapid laptop readiness.
 
 ---
 

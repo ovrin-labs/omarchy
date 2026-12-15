@@ -107,7 +107,14 @@ jq -e '
   fail "ovrin-sync-plugins must wire bundled widgets into 4.6.1 shell.json" "$(cat "$plug_home/.config/omarchy/shell.json")"
 pass "ovrin-sync-plugins wires bundled OVRIN widgets into 4.6.1 shell.json"
 
-# 8. ovrin-bootstrap dry-run works for both profiles
+# 8. Core stack manifest & ovrin-install-stack dry-run
+jq -e '
+  (.tools | map(.id)) == ["soliton", "qroc", "qream", "lorengine", "zeno"]
+' "$ROOT/ovrin/stack.json" >/dev/null || fail "ovrin/stack.json must declare the 5 core OVRIN stack tools"
+OMARCHY_PATH="$ROOT" "$ROOT/bin/ovrin-install-stack" --dry-run --yes >/dev/null
+pass "ovrin/stack.json and ovrin-install-stack dry-run cover Soliton, QROC, QREAM, Lorengine, and Zeno"
+
+# 9. ovrin-bootstrap dry-run works for both profiles
 OMARCHY_PATH="$ROOT" "$ROOT/bin/ovrin-bootstrap" --profile surface-laptop-4 --dry-run >/dev/null
 OMARCHY_PATH="$ROOT" "$ROOT/bin/ovrin-bootstrap" --profile workstation-rig --dry-run >/dev/null
 pass "ovrin-bootstrap dry-run succeeds for surface-laptop-4 and workstation-rig"

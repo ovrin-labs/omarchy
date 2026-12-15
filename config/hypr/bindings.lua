@@ -46,8 +46,8 @@ o.rebind("SUPER + A", "Soliton Action Center", "ovrin-launch-tool soliton")
 o.rebind("SUPER + U", "Soliton Quick Note", "ovrin-launch-tool soliton-quick-note")
 o.rebind("SUPER + SHIFT + CTRL + Q", "QREAM", "ovrin-launch-tool qream-up")
 
--- Coding agents: institutional home workspace for Codex / default agent & Claude Code.
-o.rebind("SUPER + SHIFT + CTRL + A", "Agent", "ovrin-agent --pick")
+-- Coding agents: institutional home workspace for Zeno (default agent) & Claude Code.
+o.rebind("SUPER + SHIFT + CTRL + A", "Zeno", "ovrin-agent --pick")
 o.rebind("SUPER + SHIFT + CTRL + S", "Claude Code", "ovrin-agent-claude --pick")
 
 -- Optional workstation gaming launcher (only bound when installed).

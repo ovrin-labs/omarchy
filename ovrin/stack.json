@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "description": "Core OVRIN software stack baked into OVRIN Omarchy 4.6 (Zetl and Zerde intentionally deferred for rapid laptop readiness)",
+  "tools": [
+    {
+      "id": "soliton",
+      "name": "Soliton",
+      "repo": "https://github.com/ovrin-labs/soliton.git",
+      "branch": "main",
+      "manifest_dir": ".",
+      "cargo_args": ["--release"],
+      "binaries": ["soliton"],
+      "assets": ["shell.qml", "ui", "assets", "scripts", "launch"],
+      "links": [
+        {"name": "soliton", "target": "bin/soliton"}
+      ]
+    },
+    {
+      "id": "qroc",
+      "name": "QROC",
+      "repo": "https://github.com/ovrin-labs/qroc.git",
+      "branch": "main",
+      "manifest_dir": ".",
+      "cargo_args": ["--release"],
+      "binaries": ["qroc-intake", "qroc-run"],
+      "assets": ["ui", "runtime", "route-shim"],
+      "links": [
+        {"name": "qroc-intake", "target": "bin/qroc-intake"},
+        {"name": "qroc-run", "target": "bin/qroc-run"}
+      ]
+    },
+    {
+      "id": "qream",
+      "name": "QREAM",
+      "repo": "https://github.com/ovrin-labs/qream.git",
+      "branch": "main",
+      "manifest_dir": ".",
+      "cargo_args": ["--release"],
+      "binaries": ["qream", "qream-install"],
+      "assets": ["ui", "bin"],
+      "links": [
+        {"name": "qream", "target": "bin/qream"},
+        {"name": "qream-install", "target": "bin/qream-install"}
+      ]
+    },
+    {
+      "id": "lorengine",
+      "name": "Lorengine",
+      "repo": "https://github.com/ovrin-labs/lorengine.git",
+      "branch": "main",
+      "manifest_dir": ".",
+      "cargo_args": ["--release"],
+      "binaries": ["lorengine", "lorengd", "lorengine-tui"],
+      "assets": ["lorengine.toml.example"],
+      "links": [
+        {"name": "lorengine", "target": "bin/lorengine"},
+        {"name": "lorengd", "target": "bin/lorengd"},
+        {"name": "lorengine-tui", "target": "bin/lorengine-tui"}
+      ]
+    },
+    {
+      "id": "zeno",
+      "name": "Zeno",
+      "repo": "https://github.com/ovrin-labs/codex.git",
+      "branch": "ovrin",
+      "manifest_dir": "codex-rs",
+      "cargo_args": ["--release", "-p", "codex-cli"],
+      "binaries": ["codex"],
+      "assets": ["ovrin"],
+      "links": [
+        {"name": "zeno", "target": "bin/codex"},
+        {"name": "zeno-codex", "target": "bin/codex"},
+        {"name": "ovrin-codex", "target": "bin/codex"}
+      ]
+    }
+  ]
+}

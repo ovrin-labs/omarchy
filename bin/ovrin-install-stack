@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+
+# omarchy:summary=Clone, build, and install the core OVRIN software stack (Soliton, QROC, QREAM, Lorengine, Zeno)
+# omarchy:args=[--only <id1,id2>] [--src-dir <dir>] [--jobs <n>] [--skip-build] [--dry-run] [--yes]
+
+set -euo pipefail
+
+OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
+MANIFEST="${OMARCHY_PATH}/ovrin/stack.json"
+SRC_DIR="${OVRIN_STACK_SRC_DIR:-$HOME/Work/ovrin-stack}"
+LIB_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/../lib"
+LIB_ROOT="$HOME/.local/lib"
+BIN_DIR="$HOME/.local/bin"
+ONLY=""
+JOBS=""
+SKIP_BUILD=0
+DRY_RUN=0
+ASSUME_YES=0
+
+while (( $# > 0 )); do
+  case "$1" in
+    --only) ONLY="${2:?--only requires a comma-separated list of tool ids}"; shift 2 ;;
+    --src-dir) SRC_DIR="${2:?--src-dir requires a directory}"; shift 2 ;;
+    --jobs|-j) JOBS="${2:?--jobs requires a number}"; shift 2 ;;
+    --skip-build) SKIP_BUILD=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    --yes|-y) ASSUME_YES=1; shift ;;
+    -h|--help)
+      cat <<'USAGE'
+Usage: ovrin-install-stack [options]
+
+Installs the core OVRIN stack defined in ovrin/stack.json:
+  - soliton   (ovrin-labs/soliton)
+  - qroc      (ovrin-labs/qroc)
+  - qream     (ovrin-labs/qream)
+  - lorengine (ovrin-labs/lorengine)
+  - zeno      (ovrin-labs/codex, branch ovrin -> zeno, zeno-codex, ovrin-codex)
+
+Options:
+  --only <ids>     Comma-separated subset (e.g. --only soliton,zeno)
+  --src-dir <dir>  Checkout root (default: ~/Work/ovrin-stack)
+  --jobs <n>       Cargo build parallelism (auto-throttled on <=10 GiB RAM)
+  --skip-build     Clone/update repos only without running cargo build
+  --dry-run        Print actions without modifying disk
+  --yes, -y        Non-interactive mode
+USAGE
+      exit 0
+      ;;
+    *)
+      echo "ovrin-install-stack: unknown option: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+[[ -f $MANIFEST ]] || { echo "ovrin-install-stack: manifest not found at $MANIFEST" >&2; exit 1; }
+command -v jq >/dev/null 2>&1 || { echo "ovrin-install-stack: jq is required" >&2; exit 1; }
+command -v git >/dev/null 2>&1 || { echo "ovrin-install-stack: git is required" >&2; exit 1; }
+
+# Prefer rustup toolchain if present, otherwise system cargo.
+if [[ -d "$HOME/.cargo/bin" ]]; then
+  export PATH="$HOME/.cargo/bin:$PATH"
+fi
+
+if (( ! DRY_RUN && ! SKIP_BUILD )); then
+  command -v cargo >/dev/null 2>&1 || {
+    echo "ovrin-install-stack: cargo not found. Install 'rust' (pacman -S rust) or rustup first." >&2
+    exit 1
+  }
+fi
+
+# Auto-throttle cargo parallelism on low-memory laptops (e.g. 8 GiB Surface Laptop 4)
+# so release builds do not trigger OOM kills.
+if [[ -z $JOBS ]]; then
+  mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 16777216)
+  if (( mem_kb <= 10485760 )); then
+    JOBS=2
+  else
+    JOBS=$(nproc 2>/dev/null || echo 4)
+  fi
+fi
+
+run() {
+  if (( DRY_RUN )); then
+    printf '[dry-run] %s\n' "$*"
+  else
+    "$@"
+  fi
+}
+
+tool_selected() {
+  local id="$1"
+  [[ -z $ONLY ]] && return 0
+  IFS=',' read -r -a wanted <<<"$ONLY"
+  for w in "${wanted[@]}"; do
+    [[ $w == "$id" ]] && return 0
+  done
+  return 1
+}
+
+run mkdir -p "$SRC_DIR" "$LIB_ROOT" "$BIN_DIR"
+
+mapfile -t tool_ids < <(jq -r '.tools[].id' "$MANIFEST")
+for id in "${tool_ids[@]}"; do
+  tool_selected "$id" || continue
+
+  name=$(jq -r --arg id "$id" '.tools[] | select(.id==$id) | .name' "$MANIFEST")
+  repo=$(jq -r --arg id "$id" '.tools[] | select(.id==$id) | .repo' "$MANIFEST")
+  branch=$(jq -r --arg id "$id" '.tools[] | select(.id==$id) | .branch' "$MANIFEST")
+  manifest_dir=$(jq -r --arg id "$id" '.tools[] | select(.id==$id) | .manifest_dir' "$MANIFEST")
+  mapfile -t cargo_args < <(jq -r --arg id "$id" '.tools[] | select(.id==$id) | .cargo_args[]' "$MANIFEST")
+  mapfile -t binaries < <(jq -r --arg id "$id" '.tools[] | select(.id==$id) | .binaries[]' "$MANIFEST")
+  mapfile -t assets < <(jq -r --arg id "$id" '.tools[] | select(.id==$id) | .assets[]' "$MANIFEST")
+
+  checkout="$SRC_DIR/$id"
+  install_dir="$LIB_ROOT/$id/current"
+
+  echo "==> [$name] $repo (branch: $branch)"
+  if [[ -d "$checkout/.git" ]]; then
+    run git -C "$checkout" fetch origin "$branch" --depth 1
+    run git -C "$checkout" checkout "$branch"
+    run git -C "$checkout" pull --ff-only origin "$branch" || true
+  else
+    run git clone --depth 1 --branch "$branch" "$repo" "$checkout"
+  fi
+
+  if (( SKIP_BUILD )); then
+    continue
+  fi
+
+  build_root="$checkout"
+  [[ $manifest_dir == "." ]] || build_root="$checkout/$manifest_dir"
+
+  echo "    Building $name (jobs=$JOBS)..."
+  run cargo build --manifest-path "$build_root/Cargo.toml" --jobs "$JOBS" "${cargo_args[@]}"
+
+  echo "    Installing $name -> $install_dir"
+  run mkdir -p "$install_dir/bin"
+
+  for bin in "${binaries[@]}"; do
+    src_bin="$build_root/target/release/$bin"
+    if (( DRY_RUN )); then
+      printf '[dry-run] install -m 0755 %s %s/bin/%s\n' "$src_bin" "$install_dir" "$bin"
+    elif [[ -f $src_bin ]]; then
+      install -m 0755 "$src_bin" "$install_dir/bin/$bin"
+    else
+      echo "    [warn] expected binary not found: $src_bin" >&2
+    fi
+  done
+
+  for asset in "${assets[@]}"; do
+    src_asset="$checkout/$asset"
+    if (( DRY_RUN )); then
+      printf '[dry-run] cp -a %s %s/\n' "$src_asset" "$install_dir"
+    elif [[ -e $src_asset ]]; then
+      rm -rf "${install_dir:?}/$asset"
+      cp -a "$src_asset" "$install_dir/"
+    fi
+  done
+
+  while IFS=$'\t' read -r link_name link_target; do
+    [[ -n $link_name ]] || continue
+    run ln -sfn "$install_dir/$link_target" "$BIN_DIR/$link_name"
+  done < <(jq -r --arg id "$id" '.tools[] | select(.id==$id) | .links[] | "\(.name)\t\(.target)"' "$MANIFEST")
+done
+
+echo ""
+echo "OVRIN core stack installation complete (binaries linked in $BIN_DIR)."

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # omarchy:summary=Apply the full OVRIN customization layer for a machine profile
-# omarchy:args=[--profile <surface-laptop-4|workstation-rig>] [--skip-nemo] [--skip-plugins] [--skip-hardware] [--dry-run] [--yes]
+# omarchy:args=[--profile <surface-laptop-4|workstation-rig>] [--skip-nemo] [--skip-plugins] [--skip-stack] [--skip-hardware] [--dry-run] [--yes]
 
 set -euo pipefail
 
@@ -9,6 +9,7 @@ OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
 PROFILE=""
 SKIP_NEMO=0
 SKIP_PLUGINS=0
+SKIP_STACK=0
 SKIP_HARDWARE=0
 DRY_RUN=0
 ASSUME_YES=0
@@ -21,6 +22,7 @@ while (( $# > 0 )); do
       ;;
     --skip-nemo) SKIP_NEMO=1; shift ;;
     --skip-plugins) SKIP_PLUGINS=1; shift ;;
+    --skip-stack) SKIP_STACK=1; shift ;;
     --skip-hardware) SKIP_HARDWARE=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --yes|-y) ASSUME_YES=1; shift ;;
@@ -37,12 +39,14 @@ Applies the complete OVRIN Omarchy 4.6 customization layer idempotently:
      verifies Ladybird secondary browser readiness
   5. Builds and installs OVRIN patched Nemo 6.6.4 (Preview Pane, Tab rename, MIME types)
   6. Installs bundled & profile-matched community Quickshell plugins
-  7. On Surface Laptop 4, verifies/installs 95-surface-sam-input.conf for LUKS unlock
+  7. Clones, builds, and installs core OVRIN stack (Soliton, QROC, QREAM, Lorengine, Zeno)
+  8. On Surface Laptop 4, verifies/installs 95-surface-sam-input.conf for LUKS unlock
 
 Options:
   --profile <name>  surface-laptop-4 | workstation-rig (auto-detected if omitted)
   --skip-nemo       Skip compiling patched Nemo (still applies Nemo config & MIME)
   --skip-plugins    Skip community plugin sync (still installs bundled OVRIN plugins)
+  --skip-stack      Skip building/installing the core OVRIN stack (Soliton, QROC, QREAM, Lorengine, Zeno)
   --skip-hardware   Skip root/system hardware checks (Surface initramfs / Firefox policy)
   --dry-run         Print actions without modifying files
   --yes, -y         Non-interactive confirmation
@@ -179,14 +183,23 @@ else
   run "$OMARCHY_PATH/bin/ovrin-build-nemo" --user-local
 fi
 
-echo "==> 6/7 Syncing Quickshell plugins for profile '${OVRIN_PROFILE}'"
+echo "==> 6/8 Syncing Quickshell plugins for profile '${OVRIN_PROFILE}'"
 if (( SKIP_PLUGINS )); then
   run "$OMARCHY_PATH/bin/ovrin-sync-plugins" --profile "$OVRIN_PROFILE" --bundled-only --yes
 else
   run "$OMARCHY_PATH/bin/ovrin-sync-plugins" --profile "$OVRIN_PROFILE" --yes
 fi
 
-echo "==> 7/7 Hardware checks"
+echo "==> 7/8 Installing core OVRIN software stack (Soliton, QROC, QREAM, Lorengine, Zeno)"
+if (( ! SKIP_STACK )) && (( ${OVRIN_INSTALL_STACK:-1} )); then
+  if (( DRY_RUN )); then
+    OMARCHY_PATH="$OMARCHY_PATH" "$OMARCHY_PATH/bin/ovrin-install-stack" --dry-run --yes
+  else
+    OMARCHY_PATH="$OMARCHY_PATH" "$OMARCHY_PATH/bin/ovrin-install-stack" --yes
+  fi
+fi
+
+echo "==> 8/8 Hardware checks"
 if (( ! SKIP_HARDWARE )) && (( ${OVRIN_SURFACE_SAM_INITRAMFS:-0} )); then
   if [[ -f /etc/mkinitcpio.conf.d/95-surface-sam-input.conf ]]; then
     echo "    [ok] Surface SAM initramfs drop-in already present (/etc/mkinitcpio.conf.d/95-surface-sam-input.conf)"

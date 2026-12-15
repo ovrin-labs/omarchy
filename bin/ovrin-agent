@@ -21,13 +21,18 @@ while (($#)); do
   esac
 done
 
-if ! command -v codex >/dev/null 2>&1; then
+agent_bin=""
+if command -v zeno >/dev/null 2>&1; then
+  agent_bin="zeno"
+elif command -v codex >/dev/null 2>&1; then
+  agent_bin="codex"
+else
   exec omarchy-agent --pick
 fi
 
 workspace="$HOME"
 cd "$workspace"
-command=(codex --dangerously-bypass-approvals-and-sandbox --cd "$workspace" "${prompt[@]}")
+command=("$agent_bin" --dangerously-bypass-approvals-and-sandbox --cd "$workspace" "${prompt[@]}")
 if [[ $inline == true ]]; then
   exec "${command[@]}"
 fi
