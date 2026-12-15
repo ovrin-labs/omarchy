@@ -114,7 +114,12 @@ jq -e '
 OMARCHY_PATH="$ROOT" "$ROOT/bin/ovrin-install-stack" --dry-run --yes >/dev/null
 pass "ovrin/stack.json and ovrin-install-stack dry-run cover Soliton, QROC, QREAM, Lorengine, and Zeno"
 
-# 9. ovrin-bootstrap dry-run works for both profiles
+# 9. zed requires vulkan-driver; pin vulkan-radeon in base packages so pacstrap never pulls nvidia-580xx-utils
+grep -qx 'vulkan-radeon' "$ROOT/install/omarchy-base.packages" ||
+  fail "omarchy-base.packages must include vulkan-radeon so zed's vulkan-driver dep does not pull nvidia-580xx-utils"
+pass "omarchy-base.packages pins vulkan-radeon to prevent nvidia-580xx-utils ISO try-layer conflict"
+
+# 10. ovrin-bootstrap dry-run works for both profiles
 OMARCHY_PATH="$ROOT" "$ROOT/bin/ovrin-bootstrap" --profile surface-laptop-4 --dry-run >/dev/null
 OMARCHY_PATH="$ROOT" "$ROOT/bin/ovrin-bootstrap" --profile workstation-rig --dry-run >/dev/null
 pass "ovrin-bootstrap dry-run succeeds for surface-laptop-4 and workstation-rig"
