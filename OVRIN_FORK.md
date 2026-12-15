@@ -13,7 +13,7 @@ First proof target: **Microsoft Surface Laptop 4 (AMD, 8 GiB RAM, 2256×1504 HiD
   - **Replaced** `google-chrome` → `firefox` + `ladybird-bin`.
   - **Replaced** `folio` → `nemo`, `nemo-fileroller`, `file-roller`, `poppler-glib`, `libarchive`, `p7zip`, `libgsf`, `yaru-icon-theme`.
   - **Added** `zed`, `alacritty`, `sqlite`, `rust`.
-  - **Removed bloat**: `cliamp`, `fantasi`, `flowtunes`, `hype`, `monologue`, `omacalc`, `omacut`, `omawrite`, `omarchy-themes-intros`, `omarchy-themes-loops`, `plain`, `signed`, `superwhisper-bin`, and CJK `fcitx5-*` addons (remain opt-in via Setup → Region).
+  - **Removed bloat**: `cliamp`, `fantasi`, `flowtunes`, `hype`, `monologue`, `omacalc`, `omacut`, `omawrite`, `omarchy-themes-intros`, `omarchy-themes-loops`, `plain`, `signed`, and CJK `fcitx5-*` addons (remain opt-in via Setup → Region).
 - **`default/regions/global/applications`** & **`default/hypr/bindings/regions/global.lua`**:
   - Stripped consumer/37signals/Google/social webapp launchers and hotkeys (`Basecamp`, `HEY`, `Google Contacts/Maps/Messages/Photos`, `Game Vibes`, `ChatGPT`, `Grok`, `Discord`, `Netflix`, `Spotify`, `WhatsApp Web`, `X`, `YouTube`, `Zoom`).
 
