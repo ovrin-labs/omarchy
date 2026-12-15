@@ -1,0 +1,11 @@
+[Unit]
+Description=OVRIN first graphical login setup (canon yellow folder icons and Nemo preferences)
+After=graphical-session.target gvfs-daemon.service
+ConditionPathExists=!%h/.local/state/ovrin/first-boot-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ovrin-first-boot-apply
+
+[Install]
+WantedBy=graphical-session.target

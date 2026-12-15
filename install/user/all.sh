@@ -1,4 +1,5 @@
 run_logged "$OMARCHY_INSTALL/user/theme.sh"
+run_logged "$OMARCHY_INSTALL/user/ovrin.sh"
 run_logged "$OMARCHY_INSTALL/user/firefox.sh"
 run_logged "$OMARCHY_INSTALL/user/chromium.sh"
 run_logged "$OMARCHY_INSTALL/user/xcompose.sh"

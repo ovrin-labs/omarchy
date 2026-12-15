@@ -1,0 +1,132 @@
+{
+  "schema": "ovrin.namespace_build/v3",
+  "namespace_root": {
+    "kind": "manifest_parent",
+    "display": "./"
+  },
+  "roots": [
+    {
+      "role": "constitution",
+      "dir": "00_constitution",
+      "class": "kernel",
+      "side": "working",
+      "purpose": "Identity, canon, chronicles, dominion and incorporation"
+    },
+    {
+      "role": "governance",
+      "dir": "01_governance",
+      "class": "kernel",
+      "side": "working",
+      "purpose": "Laws, protocols, registries, skills and governance records"
+    },
+    {
+      "role": "ovrin",
+      "dir": "02_ovrin",
+      "class": "mixed",
+      "side": "working",
+      "purpose": "Governed execution and institutional tools (distro_os, namespace, soliton, zeno)"
+    },
+    {
+      "role": "citium",
+      "dir": "03_citium",
+      "class": "mixed",
+      "side": "working",
+      "purpose": "Exploration, research and methodology (qream, qroc, enzo, gxst, phod, vasm)"
+    },
+    {
+      "role": "zavent",
+      "dir": "04_zavent",
+      "class": "mixed",
+      "side": "working",
+      "purpose": "External delivery and products (lorengine, hymdlr, zavent_sheets, zerde, zetl, zpectre)"
+    },
+    {
+      "role": "surface",
+      "dir": "05_surface",
+      "class": "mixed",
+      "side": "working",
+      "purpose": "Identity, design, writing, commerce, outreach and delivery"
+    },
+    {
+      "role": "memory",
+      "dir": "06_memory",
+      "class": "record",
+      "side": "working",
+      "purpose": "Runs, tracker, voice, notes, chat, research, strategy and notebooks"
+    },
+    {
+      "role": "stratum",
+      "dir": "80_stratum",
+      "class": "heavy",
+      "side": "working",
+      "purpose": "Shared substrate, models, libraries and assets"
+    },
+    {
+      "role": "archive",
+      "dir": "90_archive",
+      "class": "archive",
+      "side": "working",
+      "purpose": "Retired material, backups and rollback holds"
+    },
+    {
+      "role": "docs",
+      "dir": "docs",
+      "class": "kernel",
+      "side": "working",
+      "purpose": "Documentation, specifications, plans, ideas and intake"
+    }
+  ],
+  "canonical_project_keys": [
+    "distro_os",
+    "namespace",
+    "soliton",
+    "zeno",
+    "enzo",
+    "gxst",
+    "methodology",
+    "phod",
+    "qream",
+    "qream_next",
+    "qroc",
+    "research",
+    "vasm",
+    "hymdlr",
+    "lorengine",
+    "zavent_sheets",
+    "zerde",
+    "zetl",
+    "zpectre"
+  ],
+  "projects": [
+    {"key": "distro_os", "owner": "ovrin", "root_role": "ovrin", "rel": "02_ovrin/distro_os"},
+    {"key": "namespace", "owner": "ovrin", "root_role": "ovrin", "rel": "02_ovrin/namespace"},
+    {"key": "soliton", "owner": "ovrin", "root_role": "ovrin", "rel": "02_ovrin/soliton"},
+    {"key": "zeno", "owner": "ovrin", "root_role": "ovrin", "rel": "02_ovrin/zeno"},
+    {"key": "enzo", "owner": "citium", "root_role": "citium", "rel": "03_citium/enzo"},
+    {"key": "gxst", "owner": "citium", "root_role": "citium", "rel": "03_citium/gxst"},
+    {"key": "methodology", "owner": "citium", "root_role": "citium", "rel": "03_citium/methodology"},
+    {"key": "phod", "owner": "citium", "root_role": "citium", "rel": "03_citium/phod"},
+    {"key": "qream", "owner": "citium", "root_role": "citium", "rel": "03_citium/qream"},
+    {"key": "qream_next", "owner": "citium", "root_role": "citium", "rel": "03_citium/qream_next"},
+    {"key": "qroc", "owner": "citium", "root_role": "citium", "rel": "03_citium/qroc"},
+    {"key": "research", "owner": "citium", "root_role": "citium", "rel": "03_citium/research"},
+    {"key": "vasm", "owner": "citium", "root_role": "citium", "rel": "03_citium/vasm"},
+    {"key": "hymdlr", "owner": "zavent", "root_role": "zavent", "rel": "04_zavent/hymdlr"},
+    {"key": "lorengine", "owner": "zavent", "root_role": "zavent", "rel": "04_zavent/lorengine"},
+    {"key": "zavent_sheets", "owner": "zavent", "root_role": "zavent", "rel": "04_zavent/zavent_sheets"},
+    {"key": "zerde", "owner": "zavent", "root_role": "zavent", "rel": "04_zavent/zerde"},
+    {"key": "zetl", "owner": "zavent", "root_role": "zavent", "rel": "04_zavent/zetl"},
+    {"key": "zpectre", "owner": "zavent", "root_role": "zavent", "rel": "04_zavent/zpectre"}
+  ],
+  "landing": {
+    "notes_inbox": "06_memory/notes/inbox",
+    "runs": "06_memory/runs",
+    "tracker": "06_memory/tracker",
+    "voice": "06_memory/voice",
+    "archive": "90_archive",
+    "ideas": "docs/ideas",
+    "plans": "docs/plans",
+    "specifications": "docs/specifications",
+    "intake": "docs/intake"
+  }
+}

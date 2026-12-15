@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 
-# omarchy:summary=Initialize the OVRIN institutional namespace skeleton and canon folder icons
-# omarchy:args=[--root <dir>] [--skip-env]
+# omarchy:summary=Initialize the canonical OVRIN institutional namespace, manifest, icons, bookmarks, and env drop-ins
+# omarchy:args=[--root <dir>] [--skip-env] [--icons-only]
 
 set -euo pipefail
 
+OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
 ROOT_DIR="$HOME"
 SKIP_ENV=0
+ICONS_ONLY=0
 
 while (( $# > 0 )); do
   case "$1" in
@@ -18,14 +20,22 @@ while (( $# > 0 )); do
       SKIP_ENV=1
       shift
       ;;
+    --icons-only)
+      ICONS_ONLY=1
+      shift
+      ;;
     -h|--help)
       cat <<'USAGE'
-Usage: ovrin-namespace-init [--root <dir>] [--skip-env]
+Usage: ovrin-namespace-init [--root <dir>] [--skip-env] [--icons-only]
 
-Creates the 9 core numbered OVRIN institutional directories in $HOME (or --root),
-applies Yaru-yellow custom folder icons ONLY to those 9 core directories (keeping
-all other folders standard Yaru-blue), and writes clean $HOME-relative
-environment.d and uwsm env drop-ins.
+Materializes the canonical 10-root OVRIN institutional namespace in $HOME (or --root):
+  - Manifest: ovrin.build.json (v3 portable schema, zero hardcoded user paths)
+  - 9 numbered roots differentiated with Yaru-yellow custom folder icons:
+      00_constitution, 01_governance, 02_ovrin, 03_citium, 04_zavent,
+      05_surface, 06_memory, 80_stratum, 90_archive
+  - Documentation plane: docs/{ideas,plans,specifications,intake,ovrin,citium,zavent}
+  - Canonical division/project homes for Soliton, Zeno, QREAM, QROC, Lorengine, etc.
+  - Portable $HOME-relative environment.d & uwsm/env.d drop-ins and Nemo/GTK bookmarks
 USAGE
       exit 0
       ;;
@@ -36,7 +46,7 @@ USAGE
   esac
 done
 
-CANON_DIRS=(
+CANON_NUMBERED_DIRS=(
   00_constitution
   01_governance
   02_ovrin
@@ -50,23 +60,77 @@ CANON_DIRS=(
 
 YELLOW_FOLDER_ICON="/usr/share/icons/Yaru-yellow/256x256/places/folder.png"
 
-mkdir -p "$ROOT_DIR/Work" "$ROOT_DIR/Pictures/screenshots"
-
-for name in "${CANON_DIRS[@]}"; do
-  dir="$ROOT_DIR/$name"
-  mkdir -p "$dir"
-  if [[ -f $YELLOW_FOLDER_ICON ]] && command -v gio >/dev/null 2>&1; then
+apply_yellow_icons() {
+  [[ -f $YELLOW_FOLDER_ICON ]] || return 0
+  command -v gio >/dev/null 2>&1 || return 0
+  for name in "${CANON_NUMBERED_DIRS[@]}"; do
+    local dir="$ROOT_DIR/$name"
+    [[ -d $dir ]] || continue
     gio set -t string "$dir" metadata::custom-icon "file://${YELLOW_FOLDER_ICON}" 2>/dev/null || true
-  fi
-done
+  done
+}
 
+if (( ICONS_ONLY )); then
+  apply_yellow_icons
+  exit 0
+fi
+
+# 1. Materialize canonical roots, division project homes, and operational dirs.
+mkdir -p \
+  "$ROOT_DIR/00_constitution" \
+  "$ROOT_DIR/01_governance"/{laws,decisions,registry,skills} \
+  "$ROOT_DIR/02_ovrin"/{distro_os,namespace,soliton,zeno} \
+  "$ROOT_DIR/03_citium"/{enzo,gxst,methodology,phod,qream,qream_next,qroc,research,vasm} \
+  "$ROOT_DIR/04_zavent"/{hymdlr,lorengine,zavent_sheets,zerde,zetl,zpectre} \
+  "$ROOT_DIR/05_surface"/{identity,design,writing,delivery} \
+  "$ROOT_DIR/06_memory"/{runs,tracker,voice,notes/inbox,chat,research,strategy,notebooks} \
+  "$ROOT_DIR/80_stratum"/{models,libraries,assets} \
+  "$ROOT_DIR/90_archive" \
+  "$ROOT_DIR/docs"/{ideas,plans,specifications,intake,ovrin,citium,zavent} \
+  "$ROOT_DIR/Work" \
+  "$ROOT_DIR/Pictures/screenshots"
+
+# 2. Seed portable ovrin.build.json manifest without clobbering an existing operator manifest.
+MANIFEST_TEMPLATE="$OMARCHY_PATH/ovrin/namespace/ovrin.build.json"
+if [[ -f $MANIFEST_TEMPLATE && ! -f "$ROOT_DIR/ovrin.build.json" ]]; then
+  cp "$MANIFEST_TEMPLATE" "$ROOT_DIR/ovrin.build.json"
+fi
+
+# 3. Seed concise front-door READMEs for empty roots (never overwrite existing content).
+seed_readme() {
+  local rel="$1" title="$2" desc="$3"
+  local target="$ROOT_DIR/$rel/README.md"
+  [[ -f $target ]] && return 0
+  cat >"$target" <<EOF
+# $title
+
+$desc
+EOF
+}
+
+seed_readme "00_constitution" "00_constitution" "Canonical identity, principles, and durable commitments."
+seed_readme "01_governance" "01_governance" "Operating laws, cross-ecosystem protocols, registries, skills, and governance records."
+seed_readme "02_ovrin" "02_ovrin" "OVRIN institutional core: distro_os, namespace, soliton, and zeno."
+seed_readme "03_citium" "03_citium" "Citium research and methodology: qream, qroc, enzo, gxst, phod, research, and methodology."
+seed_readme "04_zavent" "04_zavent" "Zavent delivery and products: lorengine, hymdlr, zavent_sheets, zerde, zetl, and zpectre."
+seed_readme "05_surface" "05_surface" "Brand identity, design, writing, commerce, outreach, and delivery."
+seed_readme "06_memory" "06_memory" "Raw evidence, run records, tracker, voice notes, inbox, and operational memory."
+seed_readme "80_stratum" "80_stratum" "Shared foundations, models, libraries, packages, and assets."
+seed_readme "90_archive" "90_archive" "Retired material, backups, and rollback holds."
+seed_readme "docs" "docs" "Institutional documentation plane (docs/<division>/<project>) and holding areas (ideas, plans, specifications, intake)."
+
+# 4. Apply Yaru-yellow custom folder icons ONLY to the 9 numbered roots (when GIO/gvfs is active).
+apply_yellow_icons
+
+# 5. Portable $HOME-relative environment drop-ins and GTK/Nemo sidebar bookmarks.
 if (( ! SKIP_ENV )); then
   env_dir="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d"
   uwsm_dir="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env.d"
-  mkdir -p "$env_dir" "$uwsm_dir"
+  gtk_dir="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0"
+  mkdir -p "$env_dir" "$uwsm_dir" "$gtk_dir"
 
   cat >"$env_dir/10-local-bin.conf" <<'CONF'
-# Prefer user-local binaries (e.g. patched Nemo, Soliton, local launchers) over system ones.
+# Prefer user-local binaries (patched Nemo, Soliton, QROC, QREAM, Lorengine, Zeno) over system defaults.
 PATH=${HOME}/.local/bin:${PATH}
 CONF
 
@@ -74,12 +138,22 @@ CONF
 OMARCHY_SCREENSHOT_DIR=${HOME}/Pictures/screenshots
 CONF
 
+  cat >"$env_dir/omarchy-firefox-wayland.conf" <<'CONF'
+MOZ_ENABLE_WAYLAND=1
+CONF
+
   cat >"$env_dir/60-ovrin-namespace.conf" <<'CONF'
 # OVRIN institutional namespace paths ($HOME-relative).
+OVRIN_ROOT=${HOME}
+OVRIN_MANIFEST=${HOME}/ovrin.build.json
 ZENO_AGENT_DIR=${HOME}/02_ovrin/zeno/.agent
+SOLITON_ROOT=${HOME}/02_ovrin/soliton
 SOLITON_LLM_MANAGER=${HOME}/80_stratum/models/serve/llm.sh
 SOLITON_SKILLS_HOME=${HOME}/01_governance/skills
 SOLITON_TRACKER_CURRENT=${HOME}/06_memory/tracker/CURRENT.json
+QROC_ROOT=${HOME}/03_citium/qroc
+QREAM_ROOT=${HOME}/03_citium/qream
+LORENGINE_ROOT=${HOME}/04_zavent/lorengine
 TRACKER_DB=${HOME}/06_memory/tracker/live/store/tracker.sqlite
 ZAVENT_SHEETS_STORE=${HOME}/06_memory/tracker/live/store/tracker.sqlite
 CONF
@@ -87,6 +161,26 @@ CONF
   cat >"$uwsm_dir/omarchy-screenshot" <<'CONF'
 export OMARCHY_SCREENSHOT_DIR="$HOME/Pictures/screenshots"
 CONF
+
+  cat >"$uwsm_dir/60-ovrin-namespace" <<'CONF'
+export PATH="$HOME/.local/bin:$PATH"
+export MOZ_ENABLE_WAYLAND=1
+export OVRIN_ROOT="$HOME"
+export OVRIN_MANIFEST="$HOME/ovrin.build.json"
+export ZENO_AGENT_DIR="$HOME/02_ovrin/zeno/.agent"
+export SOLITON_ROOT="$HOME/02_ovrin/soliton"
+export SOLITON_SKILLS_HOME="$HOME/01_governance/skills"
+export QROC_ROOT="$HOME/03_citium/qroc"
+export QREAM_ROOT="$HOME/03_citium/qream"
+export LORENGINE_ROOT="$HOME/04_zavent/lorengine"
+CONF
+
+  # Seed Nemo / GTK-3 sidebar bookmarks with the OVRIN namespace roots.
+  touch "$gtk_dir/bookmarks"
+  for bm in 00_constitution 01_governance 02_ovrin 03_citium 04_zavent 05_surface 06_memory 80_stratum 90_archive docs Work Downloads Pictures; do
+    entry="file://$ROOT_DIR/$bm $bm"
+    grep -qxF "$entry" "$gtk_dir/bookmarks" || echo "$entry" >>"$gtk_dir/bookmarks"
+  done
 fi
 
-echo "Initialized OVRIN namespace skeleton in $ROOT_DIR (9 core numbered folders differentiated with Yaru-yellow)."
+echo "Initialized canonical OVRIN namespace in $ROOT_DIR (ovrin.build.json + 10 roots + division homes)."

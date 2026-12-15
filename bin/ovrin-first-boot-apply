@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+
+# omarchy:summary=Apply graphical-session-only OVRIN defaults once on first login (yellow canon folder icons, Nemo dconf)
+# omarchy:hidden=true
+
+set -euo pipefail
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/ovrin"
+mkdir -p "$state_dir"
+
+# 1. Apply Yaru-yellow custom folder icons ONLY to the 9 numbered OVRIN roots.
+if command -v ovrin-namespace-init >/dev/null 2>&1; then
+  ovrin-namespace-init --icons-only || true
+fi
+
+# 2. Configure Nemo thumbnail limit (100 MB) and default browser/archive MIME handlers.
+if command -v gsettings >/dev/null 2>&1; then
+  gsettings set org.nemo.preferences thumbnail-limit 104857600 2>/dev/null || true
+fi
+
+if command -v xdg-mime >/dev/null 2>&1; then
+  xdg-mime default firefox.desktop text/html x-scheme-handler/http x-scheme-handler/https x-scheme-handler/about x-scheme-handler/unknown 2>/dev/null || true
+  xdg-mime default nemo.desktop inode/directory 2>/dev/null || true
+  for mime in application/zip application/x-7z-compressed application/vnd.rar application/x-rar application/x-tar application/gzip application/x-xz application/x-bzip2 application/zstd; do
+    xdg-mime default org.gnome.FileRoller.desktop "$mime" 2>/dev/null || true
+  done
+fi
+
+touch "$state_dir/first-boot-done"

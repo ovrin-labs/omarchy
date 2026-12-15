@@ -81,16 +81,33 @@ grep -qx 'x-scheme-handler/https=firefox.desktop' "$ROOT/default/applications/mi
 grep -qx 'org.freedesktop.impl.portal.FileChooser=gtk' "$ROOT/config/xdg-desktop-portal/hyprland-portals.conf" || fail "portal FileChooser must use gtk, not folio"
 pass "Patched Nemo, Firefox default MIME, and GTK portal defaults are configured"
 
-# 6. Namespace skeleton creates exactly the 9 canon dirs and clean $HOME-relative env files
+# 6. Namespace skeleton creates all 10 canonical roots, ovrin.build.json, division homes, and clean $HOME-relative env files
 ns_home="$tmp/ns-home"
 mkdir -p "$ns_home"
-HOME="$ns_home" XDG_CONFIG_HOME="$ns_home/.config" "$ROOT/bin/ovrin-namespace-init" >/dev/null
-for d in 00_constitution 01_governance 02_ovrin 03_citium 04_zavent 05_surface 06_memory 80_stratum 90_archive Work Pictures/screenshots; do
+HOME="$ns_home" XDG_CONFIG_HOME="$ns_home/.config" OMARCHY_PATH="$ROOT" "$ROOT/bin/ovrin-namespace-init" >/dev/null
+[[ -f $ns_home/ovrin.build.json ]] || fail "ovrin-namespace-init must seed ovrin.build.json"
+jq -e '.schema == "ovrin.namespace_build/v3" and (.roots | length) == 10' "$ns_home/ovrin.build.json" >/dev/null ||
+  fail "ovrin.build.json must declare 10 canonical roots"
+for d in 00_constitution 01_governance 02_ovrin 03_citium 04_zavent 05_surface 06_memory 80_stratum 90_archive docs \
+         02_ovrin/soliton 02_ovrin/zeno 02_ovrin/namespace 02_ovrin/distro_os \
+         03_citium/qream 03_citium/qroc 04_zavent/lorengine Work Pictures/screenshots; do
   [[ -d $ns_home/$d ]] || fail "ovrin-namespace-init missing directory $d"
 done
-! grep -q '/home/ian' "$ns_home/.config/environment.d/"* "$ns_home/.config/uwsm/env.d/"* ||
-  fail "environment.d files must not contain hardcoded /home/ian paths"
-pass "ovrin-namespace-init creates 9 canon directories and portable \$HOME env drop-ins"
+! grep -q '/home/ian' "$ns_home/.config/environment.d/"* "$ns_home/.config/uwsm/env.d/"* "$ns_home/ovrin.build.json" ||
+  fail "namespace files must not contain hardcoded /home/ian paths"
+pass "ovrin-namespace-init creates 10 canonical roots, ovrin.build.json, project homes, and portable \$HOME env drop-ins"
+
+# 6b. Unified OVRIN branding & install-time provisioning hooks
+grep -q 'ovrin-wordmark.png' "$ROOT/default/splash/ui/Logo.qml" || fail "default/splash/ui/Logo.qml must render ovrin-wordmark.png"
+[[ -s $ROOT/default/splash/ui/ovrin-wordmark.png ]] || fail "default/splash/ui/ovrin-wordmark.png missing"
+cmp -s "$ROOT/themes/ovrin/unlock.png" "$ROOT/default/plymouth/logo.png" || fail "default/plymouth/logo.png must match OVRIN wordmark"
+grep -q 'install/user/ovrin.sh' "$ROOT/install/user/all.sh" || grep -q 'user/ovrin.sh' "$ROOT/install/user/all.sh" ||
+  fail "install/user/all.sh must invoke install/user/ovrin.sh"
+grep -q 'firefox.desktop' "$ROOT/bin/omarchy-provision-user" || fail "omarchy-provision-user must set firefox.desktop as default browser"
+! grep -q 'google-chrome.desktop' "$ROOT/bin/omarchy-provision-user" || fail "omarchy-provision-user must not hardcode google-chrome.desktop"
+jq -e '(.bar.layout.left | map(.id) | index("ovrin.menu-button") == 0)' "$ROOT/config/omarchy/shell.json" >/dev/null ||
+  fail "config/omarchy/shell.json must ship ovrin.menu-button on the left bar"
+pass "Unified OVRIN branding, install/user/ovrin.sh hook, Firefox default, and custom top bar are baked in"
 
 # 7. Bundled plugins sync cleanly offline into 4.6.1 shell.json
 plug_home="$tmp/plug-home"

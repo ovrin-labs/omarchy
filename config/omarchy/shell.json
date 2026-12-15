@@ -10,10 +10,16 @@
     "layout": {
       "left": [
         {
-          "id": "omarchy.menu"
+          "id": "ovrin.menu-button"
         },
         {
           "id": "omarchy.workspaces"
+        },
+        {
+          "id": "io.github.alejandro-llanes.news"
+        },
+        {
+          "id": "akshar.radio-atlas"
         }
       ],
       "centerBegin": [
@@ -42,7 +48,39 @@
       ],
       "right": [
         {
+          "id": "io.github.moizibnyousaf.omawhatsapp"
+        },
+        {
+          "id": "ovrin.plugin-manager"
+        },
+        {
           "id": "omarchy.tray"
+        },
+        {
+          "id": "io.github.kkosu.youtube-suggester"
+        },
+        {
+          "id": "harshith.system-monitor",
+          "barMode": "Icon"
+        },
+        {
+          "id": "io.github.chris.snitch"
+        },
+        {
+          "id": "jankeesvw.notification-center"
+        },
+        {
+          "id": "omamail"
+        },
+        {
+          "id": "nosignal.quattro4x4"
+        },
+        {
+          "id": "alexzeitler.ytdlp",
+          "mode": "video",
+          "quality": "best",
+          "audioFormat": "mp3",
+          "transcribe": false
         },
         {
           "id": "omarchy.camera"
@@ -54,16 +92,19 @@
           "id": "omarchy.bluetooth"
         },
         {
-          "id": "omarchy.audio"
+          "id": "omarchy.network"
         },
         {
-          "id": "omarchy.network"
+          "id": "omarchy.audio"
         },
         {
           "id": "omarchy.monitor"
         },
         {
-          "id": "omarchy.power"
+          "id": "cbayschm74.laptop-power-center"
+        },
+        {
+          "id": "nixfred.trackpad-pulse"
         }
       ]
     }
@@ -81,5 +122,18 @@
       "obsidian"
     ]
   },
-  "plugins": []
+  "plugins": [
+    {
+      "id": "io.github.moizibnyousaf.omawhatsapp"
+    },
+    {
+      "id": "nosignal.quattro4x4"
+    },
+    {
+      "id": "firstpick.skill-manager"
+    },
+    {
+      "id": "io.github.calebhat.themebook"
+    }
+  ]
 }
