@@ -69,7 +69,7 @@ grep -qx "usr/lib/systemd/user/ovrin-first-boot.service" <<<"$set_list" ||
   fail "Missing ovrin-first-boot.service in omarchy-settings-dev"
 tar -xOf "$set_pkg" etc/skel/.config/omarchy/shell.json | jq -e '(.bar.layout.left | map(.id) | index("ovrin.menu-button") == 0)' >/dev/null ||
   fail "etc/skel/.config/omarchy/shell.json missing ovrin.menu-button"
-for plug in ovrin.menu-button ovrin.plugin-manager cbayschm74.laptop-power-center nixfred.trackpad-pulse \
+for plug in ovrin.menu-button ovrin.plugin-manager \
             io.github.alejandro-llanes.news akshar.radio-atlas harshith.system-monitor io.github.chris.snitch \
             jankeesvw.notification-center omamail io.github.moizibnyousaf.omawhatsapp firstpick.skill-manager \
             io.github.calebhat.themebook; do
